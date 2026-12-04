@@ -126,3 +126,11 @@ test('accident statement uses the three-part letter layout', () => {
   const h = L.reportHTML(mk(s => { s.info.deposit = '15000'; s.acc = [acc({ excess: '29780', dtDays: '14', dtRate: '1780', paid: '18', ex: [{ desc: 'ونش', amount: '2300' }] })]; }), 'ar');
   for (const t of ['أولًا: المبالغ المسددة والمحتسبة', 'ثانيًا: مصروفات الحادث', 'ثالثًا: صافي التسوية المالية', '9,960', '22,120', '32,080']) assert.ok(h.includes(t), t);
 });
+
+test('mileage needs the number of rental days', () => {
+  const r = L.calc(mk(s => { s.km.out = '1000'; s.km.in = '1500'; s.km.rate = '1000'; }));
+  assert.ok(r.err.some(e => e.includes('عدد أيام الإيجار')));
+  assert.equal(r.by.km || 0, 0);
+  const r2 = L.calc(mk(s => { s.km.out = '1000'; s.km.in = '1500'; s.km.rate = '1000'; s.km.days = '2'; }));
+  assert.equal(r2.by.km, EGP(1000)); // 500 km − 300 allowed = 200 km × 5 EGP
+});
