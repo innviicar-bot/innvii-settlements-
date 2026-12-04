@@ -1026,7 +1026,7 @@ function selfTest(){const mk=f=>{const t=blank();t.info.order='T-1';t.info.rente
 /* ---------- export ---------- */
 async function libs(){for(let i=0;i<100&&!(window.html2canvas&&window.jspdf);i++)await new Promise(r=>setTimeout(r,100));if(!(window.html2canvas&&window.jspdf))throw new Error('libs')}
 async function capture(html){busy(1);try{return await capture0(html)}finally{busy(0)}}
-function busy(on){let b=$('#busy');if(on){if(!b){b=document.createElement('div');b.id='busy';b.className='busy';b.innerHTML='<img src="assets/v-light.gif" alt=""><p>جارٍ التجهيز…</p>';document.body.appendChild(b)}b.style.display='flex'}else if(b)b.style.display='none'}
+function busy(on){let b=$('#busy');if(on){if(!b){b=document.createElement('div');b.id='busy';b.className='busy';b.innerHTML='<img src="assets/v-load.gif" alt=""><p>جارٍ التجهيز…</p>';document.body.appendChild(b)}b.style.display='flex'}else if(b)b.style.display='none'}
 async function capture0(html){await libs();try{await document.fonts.ready}catch(e){}const host=$('#cap');host.innerHTML=html;const el=host.firstElementChild;
  await Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
  const canvas=await window.html2canvas(el,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:false});
@@ -1246,7 +1246,7 @@ document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='
 
 /* ---------- boot ---------- */
 // Show a neutral splash until the signed-in user's role is known, so a courier never sees the staff screens flash.
-{const n=document.querySelector('.nav');if(n)n.style.visibility='hidden';$('#view').innerHTML='<div class="boot"><img src="assets/v-light.gif" alt=""></div>'}
+{const n=document.querySelector('.nav');if(n)n.style.visibility='hidden';$('#view').innerHTML='<div class="boot"><img src="assets/v-load.gif" alt=""></div>'}
 function stackLabels(){document.querySelectorAll('table.stack').forEach(t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent.trim());t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(!td.hasAttribute('data-l')&&hs[i])td.setAttribute('data-l',hs[i])}))})}
 new MutationObserver(stackLabels).observe($('#view'),{childList:true,subtree:true});
 function navFocus(){const on=document.querySelector('.nav button.on'),n=document.querySelector('.nav');if(on&&n&&n.scrollWidth>n.clientWidth){n.scrollLeft+=on.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-on.offsetWidth)/2}}

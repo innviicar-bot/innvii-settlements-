@@ -11,7 +11,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{background:var(--k);color:#fff;position:sticky;top:0;z-index:30}
 .top .in{max-width:1240px;margin:auto;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-inline-end:auto}
-.brand img{height:40px;width:auto;display:block}
+.brand img{height:30px;width:auto;display:block}
 .brand small{font-weight:400;color:#bdbdb8;font-size:13px}
 .nav{display:flex;gap:6px;flex-wrap:wrap}
 .nav button{background:transparent;border:1px solid #3a3a3a;color:#eee;border-radius:999px;padding:8px 14px;min-height:42px;cursor:pointer}
@@ -135,7 +135,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 @media(max-width:720px){
  .top .in{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 12px 6px}
  .brand{font-size:16px;margin:0}
- .brand img{height:34px}
+ .brand img{height:26px}
  .nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -12px;padding:2px 12px 6px;gap:6px}
  .nav::-webkit-scrollbar{display:none}
  .nav button{flex:none;white-space:nowrap;min-height:38px;padding:6px 13px;font-size:14px}
