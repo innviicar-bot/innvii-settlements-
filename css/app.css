@@ -130,6 +130,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
  .stack td:empty{display:none}
  .stack td:last-child .btn,.stack td:last-child .bar{width:100%}
  .stack td:last-child .bar .btn{flex:1}
+ .stack td:last-child .btn.mini{width:auto;padding:4px 12px;min-height:34px;font-size:13px}
 }
 @media(max-width:720px){
  .top .in{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 12px 6px}

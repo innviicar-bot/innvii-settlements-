@@ -48,7 +48,7 @@ service cloud.firestore {
     match /settlements/{id} {
       allow read: if staff();
       allow create: if staff() && (reviewer() || !locked(request.resource.data.status));
-      allow delete: if reviewer();
+      allow delete: if reviewer() || (staff() && resource.data.get('status', 'draft') == 'draft');
       allow update: if staff() && (reviewer()
         || (!locked(resource.data.status) && !locked(request.resource.data.status))
         || (locked(resource.data.status) && locked(request.resource.data.status)
