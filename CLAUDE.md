@@ -19,7 +19,6 @@ explain anything he must click step by step with links.
 - `tests/calc.test.mjs` — run `node --test tests/*.test.mjs` before every push. Add a test for every change to money logic.
 - `scripts/backup.mjs`, `scripts/restore.mjs`, `.github/workflows/backup.yml` — daily backup (see README).
 - `sw.js` + `scripts/notify.mjs` + `.github/workflows/notify.yml` — delivery schedule push notifications (hourly). VAPID keys are derived from the service-account key; the public key is written to Firestore `config/push`. Collections: `tasks` (schedule), `push` (device subscriptions).
-- `.github/workflows/deploy-rules.yml` + `firebase.json` — `firestore.rules` is published to Firebase automatically on every push that changes it (falls back to manual Publish if it fails).
 
 ## Roles
 admin (everything + users/settings) · reviewer (approves, can edit after approval) · accountant (prepares, sends to reviewer, edits courier entries) · courier (only own custody: request expenses and odometer readings with photos; edit/delete own entries for 24 h unless staff edited them).
