@@ -213,3 +213,8 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .dl .dn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl .ds{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
 .dl .de{color:var(--mut);text-align:center}
+
+.pchk{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px 12px}
+.pchk label{display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer}
+.pchk input{width:20px;height:20px;flex:none}
+.pchk input:disabled+*{opacity:.5}

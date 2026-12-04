@@ -407,6 +407,7 @@ function render(){hello();acHide();{const sn=$('#subNav');if(sn&&view!=='reports
  document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
  setTimeout(navFocus,0);
  if(Store.role==='courier'){document.querySelectorAll('.nav button').forEach(x=>x.style.display=x.id==='nOut'?'':'none');view='courier';return renderCourier()}
+ navPerm();if(!viewOk(view)){const f=[['register','register'],['new','editor'],['sched','sched'],['owners','owners'],['custody','custody'],['reports','reports']].find(([k])=>canPage(k));view=f?f[1]:(canPage('db')?'settings':'register');if(!viewOk(view)){$('#view').innerHTML='<div class="card empty">مفيش صفحات متاحة لحسابك — كلّم الأدمن.</div>';return}if(view==='editor'){S=blank();step=1}}
  if(view==='custody')return renderCust();
  if(view==='sched')return renderSched();
  if(view==='register')return renderRegister();
@@ -721,6 +722,25 @@ function ownerReportHTML(){const d=ownerData(),th='style="text-align:right;paddi
  <div class="sh-net" data-b><div class="nl">إجمالي المتبقي للتحويل للملاك</div><div class="v" dir="ltr">EGP ${fmt(d.due-d.paid)}</div></div>
  <div class="sh-ft" data-b><span>تقرير داخلي</span><span dir="ltr">innvii-rent.com</span></div></div>`}
 
+/* ---------- page permissions (admin chooses what each user sees) ---------- */
+const PAGES=[['new','تسوية جديدة'],['register','سجل التسويات'],['sched','جدول التسليمات'],['owners','مستحقات الملاك'],['custody','عُهد المناديب'],['reports','التقارير'],['db','قاعدة البيانات']];
+const isAdm=()=>!Store.db||Store.mode!=='firebase'||Store.role==='admin';
+function permDef(role){const pg=PAGES.map(([k])=>k),rp=RTYPES.map(([k])=>k);return role==='accountant'?{pages:pg,reports:['ops']}:{pages:pg,reports:rp}}
+function permOf(em,role){const P=((FB.roles||{}).perms||{})[em],d=permDef(role);return{pages:Array.isArray(P&&P.pages)?P.pages:d.pages,reports:Array.isArray(P&&P.reports)?P.reports:d.reports}}
+function myPerm(){if(isAdm())return{pages:PAGES.map(([k])=>k),reports:RTYPES.map(([k])=>k)};return permOf(Store.uid,Store.role)}
+const canPage=k=>myPerm().pages.includes(k);
+const VIEWKEY={register:'register',sched:'sched',owners:'owners',custody:'custody',reports:'reports'};
+function viewOk(v){if(isAdm())return true;if(v==='editor')return canPage('new')||canPage('register');if(v==='settings')return canPage('db');const k=VIEWKEY[v];return!k||canPage(k)}
+function navPerm(){if(Store.role==='courier')return;const m={nNew:'new',nReg:'register',nSch:'sched',nOwn:'owners',nCus:'custody',nRep:'reports'};for(const[id,k] of Object.entries(m)){const b=$('#'+id);if(b)b.style.display=canPage(k)?'':'none'}const st=$('#nSet');if(st)st.style.display=isAdm()||canPage('db')?'':'none'}
+function permCard(){const R=FB.roles||{},E=Object.entries(R.emails||{}).filter(([e,r])=>r!=='courier');
+ if(!E.length)return'<div class="card"><p class="hint">لا يوجد مستخدمين غير المناديب. أضف المستخدمين من «المستخدمون والصلاحيات».</p></div>';
+ return`<div class="card"><h2>صلاحيات الصفحات</h2><p class="hint">علّم على اللي يظهر لكل مستخدم. التغيير بيظهر عنده أول ما يفتح التطبيق تاني. المناديب ثابتين على شاشة «المهام». حساب Innvii بيشوف كل حاجة دايمًا.</p></div>`+
+ E.map(([e,r])=>{const P=permOf(e,r),nm=(R.names||{})[e]||e;return`<div class="card"><div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline"><h2 style="margin:0">${esc(nm)}</h2><span class="chip">${esc(ROLE[r]||r)}</span><span class="hint" dir="ltr">${esc(e)}</span></div>
+  <h3 style="margin:14px 0 6px">الصفحات</h3><div class="pchk">${PAGES.map(([k,l])=>`<label><input type="checkbox" data-pm="${esc(e)}" data-pk="pages" data-pv="${k}"${P.pages.includes(k)?' checked':''}> ${l}</label>`).join('')}</div>
+  <h3 style="margin:14px 0 6px">التقارير</h3><div class="pchk">${RTYPES.map(([k,l])=>`<label><input type="checkbox" data-pm="${esc(e)}" data-pk="reports" data-pv="${k}"${P.reports.includes(k)?' checked':''}${P.pages.includes('reports')?'':' disabled'}> ${l}</label>`).join('')}</div>
+  <div class="bar"><button class="btn sm g" data-act="pmreset" data-e="${esc(e)}">رجّع اختيارات ${esc(ROLE[r]||'الوظيفة')} الجاهزة</button></div></div>`}).join('')}
+async function permSave(e,P){const r2=clone(FB.roles||{});r2.perms=r2.perms||{};if(P)r2.perms[e]=P;else delete r2.perms[e];try{await FB.db.doc('config/roles').set(r2);FB.roles=r2;toast('اتحفظت الصلاحيات')}catch(x){toast(x&&x.code==='permission-denied'?'لا توجد صلاحية':'تعذر الحفظ')}renderSettings()}
+
 /* ---------- reports ---------- */
 const RP={type:'overview',mode:'month',month:'',from:'',to:'',q:''};
 const RTYPES=[['overview','الملخص العام'],['tenants','تسويات المستأجرين'],['owners','مستحقات أصحاب السيارات'],['company','أرباح الشركة من التسويات'],['ops','أرباح التسليم والاستلام'],['items','تحليل بنود الاستقطاع']];
@@ -746,8 +766,8 @@ function rpBuild(){const T=RP.type,st=stlRows();
  const cnt=Object.keys(ST).map(sk=>[ST[sk][0],all.filter(x=>x.st===sk).length]).filter(x=>x[1]);
  return{title:'الملخص العام',kpis:k,counts:cnt}}
 function rpVal(c,x){const v=x[c[0]];if(c[2]==='n')return fmtS(v||0);if(c[2]==='c')return String(v||0);if(c[2]==='d')return fd(v);return esc(v??'')}
-function renderReports(){if(!RP.month)RP.month=curMonth();
- {const sn=$('#subNav');if(sn){sn.innerHTML=RTYPES.map(([k,l])=>`<button class="${RP.type===k?'on':''}" data-act="rptype" data-k="${k}">${l}</button>`).join('');sn.style.display='';const on=sn.querySelector('.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}}}
+function renderReports(){if(!RP.month)RP.month=curMonth();const RT=RTYPES.filter(([k])=>myPerm().reports.includes(k));if(!RT.length){$('#view').innerHTML='<div class="card empty">مفيش تقارير متاحة لحسابك.</div>';return}if(!RT.some(([k])=>k===RP.type))RP.type=RT[0][0];
+ {const sn=$('#subNav');if(sn){sn.innerHTML=RT.map(([k,l])=>`<button class="${RP.type===k?'on':''}" data-act="rptype" data-k="${k}">${l}</button>`).join('');sn.style.display='';const on=sn.querySelector('.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}}}
  $('#view').innerHTML=`<div class="hl"><h1>التقارير<small>من التسويات المعتمدة — التاريخ حسب تاريخ بداية الريكوست</small></h1><button class="btn y" data-act="rppdf">طباعة التقرير (PDF)</button></div>
  <div class="card"><div class="fs" style="margin-top:0">${fHTML(RP,'rp')}</div></div><div id="rpOut"></div>`;drawReport()}
 function drawReport(){const el=$('#rpOut');if(!el)return;if(RP.type==='ops'){el.innerHTML=`<div class="card" style="padding:12px 16px"><h2 style="margin:0">أرباح التسليم والاستلام — ${rpPeriod()}</h2><p class="hint" style="margin:4px 0 0">صافي ربح أو خسارة كل ريكوست — كل ريكوست بيتحسب في الشهر اللي بدأ فيه.</p></div><div id="opsT"></div>`;drawOps();return}const d=rpBuild();
@@ -973,10 +993,10 @@ async function pushEnable(){
 
 /* ---------- settings ---------- */
 const SV={t:''};
-function setTabs(){const T=[];if(Store.role!=='courier')T.push(['db','قاعدة البيانات']);if(fbCfg()&&!window.claude&&Store.role==='admin')T.push(['users','المستخدمون والصلاحيات']);T.push(['look','الشكل والتقارير'],['sys','النظام']);return T}
-function renderSettings(){const T=setTabs();if(!T.some(([k])=>k===SV.t))SV.t=T[0][0];
+function setTabs(){const T=[];if(Store.role!=='courier'&&(isAdm()||canPage('db')))T.push(['db','قاعدة البيانات']);if(isAdm()){if(fbCfg()&&!window.claude&&Store.role==='admin')T.push(['users','المستخدمون']);if(Store.role==='admin'&&FB.roles)T.push(['perms','صلاحيات الصفحات']);T.push(['look','الشكل والتقارير'],['sys','النظام'])}return T}
+function renderSettings(){const T=setTabs();if(!T.length){view='register';return render()}if(!T.some(([k])=>k===SV.t))SV.t=T[0][0];
  {const sn=$('#subNav');if(sn){sn.innerHTML=T.map(([k,l])=>`<button class="${SV.t===k?'on':''}" data-act="svt" data-k="${k}">${l}</button>`).join('');sn.style.display=''}}
- const sec={db:()=>dirCard(),users:()=>fbCard('users'),look:()=>` <div class="card"><h2>شعار Innvii الرسمي</h2><p class="hint">ارفع الشعار الرسمي (PNG بخلفية شفافة أو بيضاء). يظهر في رأس التقرير. لا يبتكر النظام شعارًا بديلًا؛ بدون شعار يُكتب اسم Innvii نصًا.</p>
+ const sec={db:()=>dirCard(),users:()=>fbCard('users'),perms:()=>permCard(),look:()=>` <div class="card"><h2>شعار Innvii الرسمي</h2><p class="hint">ارفع الشعار الرسمي (PNG بخلفية شفافة أو بيضاء). يظهر في رأس التقرير. لا يبتكر النظام شعارًا بديلًا؛ بدون شعار يُكتب اسم Innvii نصًا.</p>
  <div class="logo-pv" style="margin-top:12px">${/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:'<span class="hint">لم يتم رفع شعار.</span>'}<label class="btn y">رفع الشعار<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" id="logoUp" hidden></label>${SET.logo?'<button class="btn r sm" data-act="rmlogo">إزالة</button>':''}</div></div>
  <div class="card"><h2>رابط تقييم التجربة</h2><div class="fs one" style="margin-top:0"><div class="f"><label for="rate">رابط التقييم (مثلًا رابط تقييم Google)</label><input id="rate" dir="ltr" value="${esc(SET.rateUrl||'')}" placeholder="https://g.page/r/..."><span class="hint">يُضاف في رسالة واتساب للمستأجر. لو تركته فارغًا، تطلب الرسالة تقييمًا من 1 إلى 5 بالرد.</span></div></div></div>
  <div class="card"><h2>لون العلامة</h2><div class="fs"><div class="f"><label for="clr">الأصفر الخاص بـ Innvii</label><input type="color" id="clr" value="${esc(SET.color||'#FFC800')}" style="padding:4px;height:48px"></div></div><p class="hint" style="margin-top:8px">عدّله ليطابق كود اللون الرسمي في دليل العلامة.</p></div>`,sys:()=>` <div class="card"><h2>تثبيت البرنامج على الكمبيوتر</h2><p class="hint">يعمل كبرنامج مستقل بنافذة وأيقونة خاصة على ويندوز وماك، بنفس البيانات المحفوظة. التثبيت متاح من تطبيق Claude للكمبيوتر.</p><div class="bar" id="instBox"><span class="hint">جارٍ التحقق…</span></div></div>
@@ -1076,6 +1096,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='cusel'){CU.sel=b.dataset.e||'';renderCust();window.scrollTo(0,0);return}
  if(a==='curenew'){cuRenewDlg(b.dataset.e);return}
  if(a==='cudel'){const x=(Store.cust||[]).find(z=>z.id===b.dataset.id);if(!x)return;if(!await confirmDlg(`حذف حركة العهدة (${fmt(RND(P(x.amount)))} جنيه)؟`,'حذف',true))return;try{await Store.delCust(x.id);drawCust()}catch(y){toast('تعذر الحذف')}return}
+ if(a==='pmreset'){if(!isAdm())return;await permSave(b.dataset.e,null);return}
  if(a==='svt'){SV.t=b.dataset.k;renderSettings();scrollTo(0,0);return}
  if(a==='dvk'){DV.k=b.dataset.k;renderSettings();return}
  if(a==='dvedit'){dirEditDlg(b.dataset.id);return}
@@ -1112,7 +1133,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='rmfatt'){const i=+b.dataset.i,id=b.dataset.id;S.fines[i].files=(S.fines[i].files||[]).filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
  if(a==='rmatt'){const i=+b.dataset.i,id=b.dataset.id;S.acc[i].files=S.acc[i].files.filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
  if(a==='save'){await doSave();return}
- if(a==='rptype'){RP.type=b.dataset.k;renderReports();return}
+ if(a==='rptype'){if(!myPerm().reports.includes(b.dataset.k))return;RP.type=b.dataset.k;renderReports();return}
  if(a==='rppdf'){if(RP.type==='ops'){await exportInternal(opsReportHTML(),`Innvii-Delivery-Report-${RP.mode==='month'?(RP.month||curMonth()):RP.mode}.pdf`,true);return}const d=rpBuild();await exportInternal(reportSheetHTML(),`Innvii-Report-${RP.type}-${RP.mode==='month'?(RP.month||curMonth()):RP.mode}.pdf`,!!d.wide);return}
  if(a==='ownsend'){await ownSend(b.dataset.b,b.dataset.id);return}
  if(a==='ownpay'){const x=ownerData().rows.find(y=>y.id===b.dataset.id);if(x)ownPayDlg([x.id],`${x.owner} — حجز ${x.order} — ${fmt(x.due)} EGP`);return}
@@ -1201,6 +1222,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
  refresh()});
 
 document.addEventListener('change',async e=>{const el=e.target;
+ if(el.dataset.pm){if(!isAdm())return;const e2=el.dataset.pm,r=((FB.roles||{}).emails||{})[e2],P=permOf(e2,r),k=el.dataset.pk,v=el.dataset.pv,L=new Set(P[k]);el.checked?L.add(v):L.delete(v);P[k]=(k==='pages'?PAGES:RTYPES).map(([x])=>x).filter(x=>L.has(x));await permSave(e2,P);return}
  if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();if(el.dataset.cx==='order'&&!CX.edit){const d=cxMine(el.value);if(d)await cxOpen(d)}return}
  if(el.dataset.cxodo){const k=el.dataset.cxodo,f=el.files[0];if(f){try{CX.odoImg[k]=await compress(f)}catch(x){toast('تعذر قراءة الصورة')}}renderCourier();return}
  if(el.id==='cxf'){for(const f of el.files){if((CX.imgs||[]).length>=3){toast('3 صور كحد أقصى');break}try{CX.imgs=(CX.imgs||[]).concat(await compress(f))}catch(x){toast('تعذر قراءة الصورة')}}renderCourier();return}
