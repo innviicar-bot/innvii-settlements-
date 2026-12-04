@@ -37,12 +37,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .card h2{font-size:17px;margin:0 0 12px}
 .card h3{font-size:16px;margin:0 0 10px}
 details.card{padding:0}
-details.card>summary{list-style:none;cursor:pointer;padding:15px 18px;display:flex;align-items:center;gap:10px;font-weight:600;min-height:54px}
+details.card>summary{list-style:none;cursor:pointer;padding:12px 16px;display:flex;align-items:center;gap:10px;font-weight:600;min-height:52px}
 details.card>summary::-webkit-details-marker{display:none}
-details.card>summary::after{content:'+';font-size:22px;line-height:1;color:var(--mut);margin-inline-start:6px}
-details.card[open]>summary::after{content:'−'}
+details.card>summary::after{content:'+';flex:none;width:30px;height:30px;border-radius:50%;background:#f1f1ec;color:#111;display:grid;place-items:center;font-size:20px;line-height:1;font-weight:500;margin-inline-start:auto}
+details.card>summary:has(.badge:not(:empty))::after{margin-inline-start:4px}
+details.card[open]>summary::after{content:'−';background:var(--y)}
+details.card[open]>summary{border-bottom:1px solid var(--line);margin-bottom:14px}
+details.card:not([open]){margin-bottom:8px}
 details.card>.bd{padding:0 18px 18px}
-.badge{margin-inline-start:auto;background:var(--y);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.badge{margin-inline-start:auto;background:#fff5d1;border:1px solid var(--y);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap}
 .badge:empty{display:none}
 .fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .fs.one{grid-template-columns:minmax(0,1fr);margin-top:12px}
