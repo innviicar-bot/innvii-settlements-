@@ -15,8 +15,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="preload" as="image" href="assets/intro.gif">
 </head>
 <body>
+<div class="intro" id="intro" role="img" aria-label="Innvii"><img src="assets/intro.gif" alt="Innvii — سهلنالك الصعب"></div>
 <header class="top"><div class="in">
   <div class="brand" id="brand">Innvii <small>نظام التسويات المالية</small></div>
   <div class="hello" id="hello" style="display:none"></div>
@@ -32,7 +34,7 @@
   </nav>
   <nav class="nav sub" id="subNav" style="display:none" aria-label="أنواع التقارير"></nav>
 </div></header>
-<main class="wrap" id="view"><div class="boot"><img src="assets/icon-180.png" alt=""><p>جارٍ التحميل…</p></div></main>
+<main class="wrap" id="view"><div class="boot"><img src="assets/v-light.gif" alt=""></div></main>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="mbox" id="mbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="cap" aria-hidden="true"></div>
