@@ -423,7 +423,7 @@ function attEdit(kind,i,it,lk,photoL){const sec=([c,ar],acc)=>{const ids=(it.fil
 function listCard(key,title,fields,o={}){const arr=S[key],lk=isLocked();
  const cols=fields.map(f=>f.w?'minmax(0,2fr)':'minmax(0,1fr)').join(' ')+(lk?'':' 44px');
  const rows=arr.map((it,i)=>`<div class="row" style="--cols:${cols}">${fields.map(f=>F(f.l,`${key}.${i}.${f.f}`,f)).join('')}${lk?'':`<button class="x" data-act="del" data-k="${key}" data-i="${i}" aria-label="حذف البند">×</button>`}</div>${o.after?o.after(i):''}`).join('');
- return`<details class="card"${arr.length?' open':''}><summary>${esc(title)}<span class="badge" data-sum="${o.sum||key}"></span></summary><div class="bd">${o.hint?`<p class="hint">${esc(o.hint)}</p>`:''}${rows}${lk?'':`<div class="bar"><button class="btn sm g" data-act="add" data-k="${key}">+ ${esc(o.add||'إضافة بند')}</button></div>`}${o.foot||''}</div></details>`}
+ return`<details class="card"${arr.length?' open':''}><summary>${esc(title)}${o.sub?` <span class="hint" style="font-weight:400">· ${esc(o.sub)}</span>`:''}<span class="badge" data-sum="${o.sum||key}"></span></summary><div class="bd">${o.hint?`<p class="hint">${esc(o.hint)}</p>`:''}${rows}${lk?'':`<div class="bar"><button class="btn sm g" data-act="add" data-k="${key}">+ ${esc(o.add||'إضافة بند')}</button></div>`}${o.foot||''}</div></details>`}
 const AMT={f:'amount',l:'المبلغ (EGP)',n:1},DESC={f:'desc',l:'الوصف',w:1};
 
 /* ---------- views ---------- */
@@ -485,7 +485,7 @@ function step2(){const lk=isLocked();
  ${km}${fuel}${delay}
  ${`<details class="card"${P(S.tip.amount)?' open':''}><summary>إكرامية المندوب<span class="badge" data-sum="tip"></span></summary><div class="bd"><div class="fs">${F('قيمة إكرامية المندوب (EGP)','tip.amount',{n:1,hint:'تُخصم من المستأجر، وتُسجَّل تلقائياً في مصروفات التسليم والاستلام وتُسلَّم للمندوب — لا تخص المالك'})}</div></div></details>`}
  ${acc}
- ${listCard('damage','تلفيات السيارة وتكاليف الإصلاح (بدون حادث)',[DESC,AMT],{after:i=>attEdit('damage',i,S.damage[i],isLocked(),'صور التلفيات')})}
+ ${listCard('damage','التلفيات والإصلاح',[DESC,AMT],{sub:'بدون حادث',after:i=>attEdit('damage',i,S.damage[i],isLocked(),'صور التلفيات')})}
  ${S.repair.some(x=>P(x.amount)||String(x.desc||'').trim())?listCard('repair','تكاليف إصلاح (مسجّلة قديمًا — انقلها لبند التلفيات)',[DESC,AMT]):''}
  ${listCard('other','مصروفات أخرى',[DESC,AMT])}
  ${opsCard()}${ownerCard()}<div class="card"><h2>الملاحظات</h2><div class="fs one" style="margin-top:0">${F('ملاحظات تظهر للمستأجر في التقرير','notes',{area:1})}${F('ملاحظات إدارية داخلية (لا تظهر للمستأجر)','inotes',{area:1})}</div></div>
