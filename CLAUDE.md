@@ -21,7 +21,7 @@ explain anything he must click step by step with links.
 - `sw.js` + `scripts/notify.mjs` + `.github/workflows/notify.yml` — delivery schedule push notifications (hourly). VAPID keys are derived from the service-account key; the public key is written to Firestore `config/push`. Collections: `tasks` (schedule), `push` (device subscriptions).
 
 ## Roles
-admin (everything + users/settings) · reviewer (approves, can edit after approval) · accountant (prepares, sends to reviewer, edits courier entries) · courier (only own custody: request expenses and odometer readings with photos; edit/delete own entries for 24 h unless staff edited them).
+admin (everything + users/settings) · reviewer (approves, can edit after approval) · accountant (prepares, sends to reviewer, edits courier entries) · courier (only own records: one record per booking with odometer readings + photos for 4 stages and request expenses; status open → done when the courier presses «اكتملت المهمة بنجاح» (locked for the courier, push to staff); staff can return it (status returned + note, push to courier); the courier's next save locks it again).
 
 ## Business rules (do not change without Sherif)
 - All amounts are whole pounds (round to nearest; stored in piasters internally).

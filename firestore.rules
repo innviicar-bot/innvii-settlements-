@@ -28,9 +28,9 @@ service cloud.firestore {
     }
     match /cexp/{id} {
       allow read: if staff() || (courier() && resource.data.by == em());
-      allow create: if (staff() || (courier() && request.resource.data.by == em())) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;
-      allow update: if staff();
-      allow delete: if staff() || (courier() && resource.data.by == em() && !('editedBy' in resource.data) && request.time.toMillis() < resource.data.at + 86400000);
+      allow create: if (staff() || (courier() && request.resource.data.by == em() && request.resource.data.get('status', 'open') in ['open', 'done'])) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;
+      allow update: if staff() || (courier() && resource.data.by == em() && request.resource.data.by == em() && resource.data.get('status', 'open') in ['open', 'returned'] && request.resource.data.get('status', 'open') in ['open', 'done'] && request.resource.data.at == resource.data.at);
+      allow delete: if staff() || (courier() && resource.data.by == em() && resource.data.get('status', 'open') == 'open');
     }
     match /cimg/{id} {
       allow read: if staff() || (courier() && resource.data.by == em());

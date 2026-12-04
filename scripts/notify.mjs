@@ -1,6 +1,7 @@
 // Hourly: sends push notifications for the delivery/pickup schedule (Firestore collection "tasks").
 //  - when a request is assigned to a courier
 //  - 24 hours before it (delivery and pickup are separate tasks, so each gets its own reminder)
+//  - to staff when a courier completes a request; to the courier when staff return it for changes
 //  - to staff, if a request has no courier 24 hours before its slot
 //  - to staff, if 3 hours after the slot the courier has not logged the odometer reading
 // Usage: FIREBASE_SERVICE_ACCOUNT='<json>' node scripts/notify.mjs [--dry]
@@ -48,9 +49,9 @@ const names = roles.names || {};
 const staff = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'accountant' || r === 'reviewer').map(([e]) => e)].filter(Boolean);
 const subs = {};
 for (const d of pushSnap.docs) { const x = d.data(); if (x && x.by && x.sub) (subs[x.by] = subs[x.by] || []).push({ ref: d.ref, sub: x.sub }); }
-let cexp = null;
+const cexpSnap = await db.collection('cexp').get();
+const cexp = cexpSnap.docs.map(d => d.data());
 const odoLogged = async (order, stage) => {
-  if (!cexp) cexp = (await db.collection('cexp').get()).docs.map(d => d.data());
   return cexp.some(d => normO(d.order) === normO(order) && d.odo && d.odo[stage] && String(d.odo[stage].km || '').trim());
 };
 
@@ -99,5 +100,19 @@ for (const doc of tasksSnap.docs) {
     s.late = now;
   }
   if (JSON.stringify(s) !== before && !DRY) await doc.ref.update({ sent: s });
+}
+// ---- courier request status changes ----
+for (const doc of cexpSnap.docs) {
+  const d = doc.data(), nt = { ...(d.nt || {}) }, before = JSON.stringify(nt);
+  const who = d.name || names[d.by] || String(d.by || '').split('@')[0];
+  if (d.status === 'done' && !nt.done) {
+    for (const e of staff) await push(e, { title: '✅ ريكوست اكتمل', body: `${who} خلّص ريكوست حجز ${d.order} — جاهز للمراجعة`, tag: `${doc.id}-done` });
+    nt.done = now;
+  }
+  if (d.status === 'returned' && !nt.ret) {
+    await push(d.by, { title: '↩️ ريكوست رجعلك للتعديل', body: `حجز ${d.order}: ${d.retNote || 'افتحه وشوف المطلوب'}`, tag: `${doc.id}-ret` });
+    nt.ret = now;
+  }
+  if (JSON.stringify(nt) !== before && !DRY) await doc.ref.update({ nt });
 }
 console.log(JSON.stringify({ tasks: tasksSnap.size, devices: pushSnap.size, sent, failed }));
