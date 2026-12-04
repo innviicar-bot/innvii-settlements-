@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function em() { return request.auth.token.email.lower(); }
+    function isAdmin() { return signedIn() && em() == 'innviicar@gmail.com'; }
+    function rolesDoc() { return get(/databases/$(database)/documents/config/roles).data; }
+    function role() { return isAdmin() ? 'admin' : ((exists(/databases/$(database)/documents/config/roles) && em() in rolesDoc().emails) ? rolesDoc().emails[em()] : 'none'); }
+    function staff() { return signedIn() && role() in ['admin', 'reviewer', 'accountant']; }
+    function anyMember() { return signedIn() && role() in ['admin', 'reviewer', 'accountant', 'courier']; }
+    function reviewer() { return signedIn() && role() in ['admin', 'reviewer']; }
+    function courier() { return signedIn() && role() == 'courier'; }
+    function locked(st) { return st in ['approved', 'sent', 'await_refund', 'refunded', 'await_payment', 'paid', 'closed']; }
+    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if isAdmin(); }
+    match /config/settings { allow read: if anyMember(); allow write: if isAdmin(); }
+    match /jobs/{id} { allow read, write: if anyMember(); }
+    match /attachments/{id} { allow read, write: if staff(); }
+    match /ops/{id} { allow read, write: if staff(); }
+    match /cexp/{id} {
+      allow read: if staff() || (courier() && resource.data.by == em());
+      allow create: if (staff() || (courier() && request.resource.data.by == em())) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;
+      allow update: if staff();
+      allow delete: if staff() || (courier() && resource.data.by == em() && !('editedBy' in resource.data) && request.time.toMillis() < resource.data.at + 86400000);
+    }
+    match /cimg/{id} {
+      allow read: if staff() || (courier() && resource.data.by == em());
+      allow create: if staff() || (courier() && request.resource.data.by == em());
+      allow delete: if staff() || (courier() && resource.data.by == em() && request.time.toMillis() < resource.data.at + 86400000);
+    }
+    match /custody/{id} {
+      allow read: if staff() || (courier() && resource.data.courier == em());
+      allow write: if staff();
+    }
+    match /settlements/{id} {
+      allow read: if staff();
+      allow create: if staff() && (reviewer() || !locked(request.resource.data.status));
+      allow delete: if reviewer();
+      allow update: if staff() && (reviewer()
+        || (!locked(resource.data.status) && !locked(request.resource.data.status))
+        || (locked(resource.data.status) && locked(request.resource.data.status)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'transfer', 'log', 'updated', 'waSum', 'lang', 'incAcc'])));
+    }
+  }
+}
