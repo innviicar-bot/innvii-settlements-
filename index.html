@@ -19,7 +19,7 @@
 <body>
 <header class="top"><div class="in">
   <div class="brand" id="brand">Innvii <small>نظام التسويات المالية</small></div>
-  <nav class="nav">
+  <nav class="nav" style="visibility:hidden">
     <button data-act="new" id="nNew">تسوية جديدة</button>
     <button data-act="view" data-v="register" id="nReg">سجل التسويات</button>
     <button data-act="view" data-v="sched" id="nSch">جدول التسليمات</button>
@@ -31,7 +31,7 @@
     <button data-act="logout" id="nOut" style="display:none">خروج</button>
   </nav>
 </div></header>
-<main class="wrap" id="view"><p class="empty">جارٍ التحميل…</p></main>
+<main class="wrap" id="view"><div class="boot"><img src="assets/icon-180.png" alt=""><p>جارٍ التحميل…</p></div></main>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="mbox" id="mbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="cap" aria-hidden="true"></div>

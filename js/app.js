@@ -1129,10 +1129,11 @@ document.addEventListener('change',async e=>{const el=e.target;
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 
 /* ---------- boot ---------- */
-render();
+// Show a neutral splash until the signed-in user's role is known, so a courier never sees the staff screens flash.
+{const n=document.querySelector('.nav');if(n)n.style.visibility='hidden';$('#view').innerHTML='<div class="boot"><img src="assets/icon-180.png" alt=""><p>جارٍ التحميل…</p></div>'}
 function stackLabels(){document.querySelectorAll('table.stack').forEach(t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent.trim());t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(!td.hasAttribute('data-l')&&hs[i])td.setAttribute('data-l',hs[i])}))})}
 new MutationObserver(stackLabels).observe($('#view'),{childList:true,subtree:true});
 function navFocus(){const on=document.querySelector('.nav button.on'),n=document.querySelector('.nav');if(on&&n&&n.scrollWidth>n.clientWidth){n.scrollLeft+=on.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-on.offsetWidth)/2}}
 if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-Store.init().then(()=>{const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
+Store.init().then(()=>{{const n=document.querySelector('.nav');if(n)n.style.visibility=''}if(Store.role==='courier'){view='courier';lsDel('innvii_draft');render();return}const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
 }
