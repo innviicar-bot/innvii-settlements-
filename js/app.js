@@ -37,7 +37,7 @@ const blankOps=()=>({ev:{kmOut:[],kmIn:[],fuelOut:[],fuelIn:[],delay:[]},owner:'
 function tipOf(o){if(typeof S!=='undefined'&&S&&o===S.ops)return RND(P((S.tip||{}).amount));const s=o&&o.id&&Store.list.find(x=>x.id===o.id);return s?RND(P((s.tip||{}).amount)):RND(P(o&&o.stTip))}
 function opsCalc(o){o=o||{};const g=x=>RND(P(x)),rows=o.rows||{},tS=tipOf(o);let eD=0,eP=0;const ord=oOrder(o);OPSR.forEach(([k])=>{const r=rows[k]||{};if(k==='tip'){if(tS){eP+=tS;return}eD+=g(r.d);eP+=g(r.p);return}eD+=cxCell(ord,k,'d')||g(r.d);eP+=cxCell(ord,k,'p')||g(r.p)});(o.extra||[]).forEach(x=>{eD+=g(x.d);eP+=g(x.p)});const cx=cxFor(ord);cxOther(ord).forEach(x=>{const a=cxAmt(x);if(x.task==='p')eP+=a;else eD+=a});const rD=g(o.revD),rP=g(o.revP);return{rD,rP,rev:rD+rP,eD,eP,exp:eD+eP,nD:rD-eD,nP:rP-eP,net:rD+rP-eD-eP,tS,cxN:cx.length,any:rD+rP+eD+eP>0}}
 const fmtS=p=>(p<0?'(':'')+fmt(Math.abs(p))+(p<0?')':'');
-function blank(){const t=new Date();return{id:'',status:'draft',created:0,updated:0,lang:'ar',incAcc:false,reviewed:false,
+function blank(){const t=new Date();return{id:'',status:'draft',created:0,updated:0,lang:'ar',incAcc:false,incDmg:false,reviewed:false,
  info:{order:'',title:'m',renter:'',phone:'',make:'',model:'',plate:'',start:'',end:'',ret:'',issue:iso(t),days:'',rate:'',deposit:''},
  credits:[],wash:[],fines:[],damage:[],repair:[],parking:[],other:[],disc:[],acc:[],
  km:{out:'',in:'',days:'',rate:'',perDay:'',pct:'',manual:''},
@@ -121,6 +121,15 @@ function calc(s){
  const base=I.ret||I.end;if(base){const due=addWD(base,14);r.x.due=due;if(due&&I.issue&&pd(I.issue)<due)r.warn.push(`تاريخ إصدار التسوية يسبق انقضاء 14 يوم عمل من الاستلام (${fd(iso(due))}) — تأكد من ورود جميع المخالفات قبل الاعتماد.`)}
  return r}
 
+const CATS=[['photo','صور','Photos'],['inv','الفواتير','Invoices'],['doc','أوراق التسوية','Settlement documents']];
+function attCat(it,id){const c=((it&&it.fc)||{})[id];if(c)return c;const f=(typeof ATT!=='undefined'&&ATT[id])||{};return/^data:image\//.test(f.data||'')||/^image\//.test(f.type||'')?'photo':'doc'}
+function attSections(it,T,photoAr,photoEn){let h='';for(const[c,ar,en] of CATS){const fl=(it.files||[]).filter(id=>attCat(it,id)===c).map(id=>(typeof ATT!=='undefined'&&ATT[id])).filter(Boolean);if(!fl.length)continue;
+  const ph=fl.filter(x=>/^data:image\//.test(x.data||'')),dc=fl.filter(x=>!/^data:image\//.test(x.data||''));
+  h+=`<div class="sh-att" data-b><div class="sh-att-h">${c==='photo'?T(photoAr,photoEn):T(ar,en)}</div>${dc.length?`<div class="sh-kv"><span class="k">${T('ملفات مرفقة','Attached files')}</span><span class="v">${dc.map(x=>esc(x.name)).join('، ')}</span></div>`:''}</div>${ph.length?`<div class="sh-ph" data-b${c==='photo'?'':' style="grid-template-columns:1fr"'}>${ph.map(x=>`<img src="${x.data}" alt=""${c==='photo'?'':' style="height:auto;max-height:900px;object-fit:contain;background:#fafafa"'}>`).join('')}</div>`:''}`}return h}
+const hasDmg=x=>!!(x&&(P(x.amount)||String(x.desc||'').trim()||(x.files||[]).length));
+function dmgBlocks(s,lang,T,r){return s.damage.map((x,i)=>{if(!hasDmg(x))return'';const it=[];const kv=(l,v)=>{if(v)it.push(`<div class="sh-kv" data-b><span class="k">${l}</span><span class="v">${v}</span></div>`)};
+  kv(T('وصف التلفيات','Damage description'),esc(String(x.desc||'').trim()).replace(/\n/g,'<br>'));if(P(x.amount))kv(T('قيمة التلفيات','Damage amount'),`<span dir="ltr">EGP ${fmt(P(x.amount))}</span>`);
+  return`<div class="sh-acc"><h3 data-b>${T('تلفيات','Damage')} ${i+1}</h3>${it.join('')}${attSections(x,T,'صور التلفيات','Damage photos')}</div>`}).join('')}
 function accBlocks(s,lang,T,r){
  const en=lang==='en';
  return s.acc.map((a,i)=>{if(!hasAcc(a))return'';const it=[];const kv=(l,v)=>{if(v)it.push(`<div class="sh-kv" data-b><span class="k">${l}</span><span class="v">${v}</span></div>`)};
@@ -138,11 +147,7 @@ function accBlocks(s,lang,T,r){
   if(ad.cr>0)kv(T('رصيد لصالح المستأجر','Credit to the renter'),`<span dir="ltr">EGP ${fmt(ad.cr)}</span>`);
   if(ad.a>0)kv(T('تكلفة توقف السيارة','Downtime cost'),`<span dir="ltr">EGP ${fmt(ad.a)}</span>`);
   kv(T('ملاحظات','Notes'),ml(a.notes));
-  const fl=(a.files||[]).map(id=>ATT[id]).filter(Boolean);
-  const ph=fl.filter(x=>/^data:image\//.test(x.data||''));const dc=fl.filter(x=>!/^data:image\//.test(x.data||''));
-  if(dc.length)kv(T('مستندات مرفقة','Attached documents'),dc.map(x=>esc(x.name)).join('، '));
-  const phH=ph.length?`<div class="sh-ph" data-b>${ph.map(x=>`<img src="${x.data}" alt="">`).join('')}</div>`:'';
-  return `<div class="sh-acc"><h3 data-b>${T('حادث','Accident')} ${i+1}</h3>${it.join('')}${phH}</div>`}).join('')}
+  return `<div class="sh-acc"><h3 data-b>${T('حادث','Accident')} ${i+1}</h3>${it.join('')}${attSections(a,T,'صور الحادث','Accident photos')}</div>`}).join('')}
 
 const OWN={wash:'full',fine:'full',fuel:'full',damage:'full',excess:'full',repair:'full',accx:'full',down:'full',km:'comm',delay:'comm',tip:'none',other:'none',parking:'none'};
 const OWNL={full:'كامل القيمة',comm:'بعد خصم عمولة Innvii',none:'لا يخص المالك',cx:'يُخصم من مستحق المالك'};
@@ -157,8 +162,8 @@ function reportHTML(s,lang,opt={}){
  const row=(l,d,a,cls,k)=>`<div class="sh-row ${cls||''}" data-b${k?` data-k="${k}"`:''}><div class="l">${l}${d?`<div class="d">${d}</div>`:''}</div><div class="a">${a}</div></div>`;
  const sec=(t,rows,cur=true)=>`<div class="sh-sec"><div class="sh-h" data-b><span>${t}</span>${cur?'<span>EGP</span>':''}</div>${rows}</div>`;
  const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
- const acc=opt.mode==='acc';
- const title=acc?T('تقرير الحادث والتلفيات','Accident & Damage Report'):s.acc.some(hasAcc)?(en?'Innvii | Accident Settlement':'Innvii | التسوية المالية – حادث السيارة'):(en?'Innvii | Final Settlement Statement':'Innvii | بيان التسوية المالية النهائية');
+ const acc=opt.mode==='acc'||opt.mode==='dmg',dm=opt.mode==='dmg';
+ const title=dm?T('تقرير التلفيات','Damage Report'):acc?T('تقرير الحادث','Accident Report'):s.acc.some(hasAcc)?(en?'Innvii | Accident Settlement':'Innvii | التسوية المالية – حادث السيارة'):(en?'Innvii | Final Settlement Statement':'Innvii | بيان التسوية المالية النهائية');
  const sub=acc?'':(en?'':s.acc.some(hasAcc)?'Accident Settlement Statement':'Final Settlement Statement');
  const draft=LOCKED.includes(s.status)||acc?'':`<span class="sh-draft">${en?'Draft — not approved':both?'مسودة — غير معتمدة · Draft':'مسودة — غير معتمدة'}</span>`;
  const period=I.start&&I.end?(en?`<span dir="ltr">${fdt(I.start)} – ${fdt(I.end)}</span>`:`من <span dir="ltr">${fdt(I.start)}</span> إلى <span dir="ltr">${fdt(I.end)}</span>`):'';
@@ -167,7 +172,7 @@ function reportHTML(s,lang,opt={}){
  let h=`<div class="sheet${en?' ltr':''}" dir="${en?'ltr':'rtl'}"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}${draft}</div></div>`;
  h+=`<div class="sh-meta" data-b>${meta.map(m=>`<div><span class="k">${m[0]}</span><span class="v">${m[1]}</span></div>`).join('')}</div>`;
  const AL=!acc&&s.acc.some(hasAcc);
- if(acc){h+=accBlocks(s,lang,T,r)}else if(AL){const nm=esc(String(I.renter||'').trim()),on=esc(String(I.order||'').trim());
+ if(acc){h+=dm?dmgBlocks(s,lang,T,r):accBlocks(s,lang,T,r)}else if(AL){const nm=esc(String(I.renter||'').trim()),on=esc(String(I.order||'').trim());
   h+=`<div class="sh-let" data-b><p class="to">${T('السيد/ ','Dear ')}${nm}</p><p>${T('تحية طيبة وبعد،','Greetings,')}</p><div class="subj">${T(`الموضوع: التسوية المالية للحجز رقم (${on}) – حادث السيارة`,`Subject: Financial settlement for booking No. (${on}) – vehicle accident`)}</div><p>${T('بالإشارة إلى الحادث الذي وقع خلال فترة استئجار السيارة، وبعد مراجعة المستندات والمطالبة المالية الصادرة من التوكيل، نود إحاطة سيادتكم بتفاصيل التسوية المالية، وذلك على النحو التالي:','With reference to the accident that occurred during the rental period, and after reviewing the documents and the claim issued by the dealer, please find the settlement details below:')}</p></div>`;
   const c1=[];if(r.dep>0)c1.push(row(T('مبلغ التأمين','Security deposit'),'',amt(r.dep),'','dep'));r.credits.forEach(c=>c1.push(row(T(c.ar,c.en),esc(en?(c.dEn||c.d):c.d),amt(c.amt),'','cr')));c1.push(row(T('الإجمالي','Total'),'',amt(r.bal),'tot'));
   h+=sec(T('أولًا: المبالغ المسددة والمحتسبة','First: amounts paid and credited'),c1.join(''));
@@ -204,7 +209,8 @@ function reportHTML(s,lang,opt={}){
   {const fd2=s.fines.map((f,i)=>({f,i,fl:(f.files||[]).map(id=>ATT[id]).filter(Boolean)})).filter(x=>x.fl.length&&P(x.f.amount)>0);
    if(fd2.length)h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('مستندات المخالفات المرورية','Traffic violation documents')}</span></div>${fd2.map(x=>{const ph=x.fl.filter(a=>/^data:image\//.test(a.data||'')),dc=x.fl.filter(a=>!/^data:image\//.test(a.data||''));
     return`<div class="sh-acc"><h3 data-b>${T('مخالفة مرورية','Traffic violation')}${[x.f.type,fd(x.f.date)].filter(Boolean).length?' — '+esc([x.f.type,fd(x.f.date)].filter(Boolean).join(' — ')):''} <span dir="ltr" style="font-weight:500">(EGP ${fmt(RND(P(x.f.amount)))})</span></h3>${ph.length?`<div class="sh-ph" data-b style="grid-template-columns:repeat(${Math.min(ph.length,2)},1fr)">${ph.map(a=>`<img src="${a.data}" alt="" style="height:auto;max-height:420px;object-fit:contain;background:#fafafa">`).join('')}</div>`:''}${dc.length?`<div class="sh-kv" data-b><span class="k">${T('مستند مرفق','Attached document')}</span><span class="v">${dc.map(a=>esc(a.name)).join('، ')}</span></div>`:''}</div>`}).join('')}</div>`}
-  if(opt.withAcc&&s.acc.some(hasAcc))h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('ملحق: تقرير الحادث والتلفيات','Annex: Accident & damage report')}</span></div>${accBlocks(s,lang,T,r)}</div>`}
+  if(opt.withAcc&&s.acc.some(hasAcc))h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('ملحق: تقرير الحادث','Annex: Accident report')}</span></div>${accBlocks(s,lang,T,r)}</div>`;
+  if(opt.withDmg&&s.damage.some(hasDmg))h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('ملحق: تقرير التلفيات','Annex: Damage report')}</span></div>${dmgBlocks(s,lang,T,r)}</div>`}
  h+=`<div class="sh-ft" data-b><span dir="ltr">innvii-rent.com</span><span>${String(I.order||'').trim()?T('رقم الحجز','Booking No.').replace(/<span class="en">/,' · <span class="en">')+' '+`<span dir="ltr">${esc(String(I.order).trim())}</span>`:''}</span></div></div>`;
  return h}
 
@@ -370,7 +376,7 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:
   this.ready=true},
  async put(s){const o=clone(s);delete o.ops;if(!P((o.tip||{}).amount))delete o.tip;if(o.info){if(!String(o.info.owner||'').trim())delete o.info.owner;if(!String(o.info.comm??'').trim())delete o.info.comm}if(this.db){await this.db.doc('settlements/'+o.id).set(o)}const l=this.list.filter(x=>x.id!==o.id);l.push(o);this.list=l;if(!this.db&&!lsSet('innvii_stl',l))throw{code:'quota'}},
  async del(id){const s=this.list.find(x=>x.id===id);if(this.db)await this.db.doc('settlements/'+id).delete();this.list=this.list.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_stl',this.list);
-  {const od=this.opsList.find(x=>x.id===id);for(const f of evIds(od))await this.delAtt(f)}await this.delOps(id);for(const a of (s&&s.acc)||[])for(const f of a.files||[])await this.delAtt(f);for(const fi of (s&&s.fines)||[])for(const f of fi.files||[])await this.delAtt(f);if(s&&s.transfer&&s.transfer.receipt)await this.delAtt(s.transfer.receipt)},
+  {const od=this.opsList.find(x=>x.id===id);for(const f of evIds(od))await this.delAtt(f)}await this.delOps(id);for(const a of ((s&&s.acc)||[]).concat((s&&s.damage)||[]))for(const f of a.files||[])await this.delAtt(f);for(const fi of (s&&s.fines)||[])for(const f of fi.files||[])await this.delAtt(f);if(s&&s.transfer&&s.transfer.receipt)await this.delAtt(s.transfer.receipt)},
  async putOps(o){o=clone(o);if(this.db)await this.db.doc('ops/'+o.id).set(o);this.opsList=this.opsList.filter(x=>x.id!==o.id).concat(o);if(!this.db&&!lsSet('innvii_ops',this.opsList))throw{code:'quota'}},
  async delOps(id){if(!this.opsList.some(x=>x.id===id))return;try{if(this.db)await this.db.doc('ops/'+id).delete()}catch(e){}this.opsList=this.opsList.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_ops',this.opsList)},
  async putAtt(id,o){if(this.db)return this.db.doc('attachments/'+id).set(o);try{await IDB.op('readwrite',st=>st.put(o,id))}catch(e){if(!lsSet('innvii_att_'+id,o))throw{code:'quota'}}},
@@ -411,6 +417,8 @@ function F(label,p,o={}){const v=getP(S,p)??'';const dis=isLocked()&&!o.free?' d
  else c=`<input id="${id}" data-p="${p}" type="${o.type||'text'}"${o.n?' inputmode="decimal" data-n="1" dir="ltr" style="text-align:end"':''}${o.type==='tel'?' dir="ltr" style="text-align:end"':''} value="${esc(v)}" placeholder="${esc(o.ph||'')}" autocomplete="off"${dis}>`;
  return`<div class="f${o.w?' wide':''}"><label for="${id}">${esc(label)}${o.req?' <span class="req">*</span>':''}</label>${c}${o.hint?`<span class="hint">${esc(o.hint)}</span>`:''}</div>`}
 
+function attEdit(kind,i,it,lk,photoL){const sec=([c,ar],acc)=>{const ids=(it.files||[]).filter(id=>attCat(it,id)===c);return`<div class="attg"><div class="attg-h">${c==='photo'?photoL:ar}</div><div class="att">${ids.map(id=>{const f=ATT[id];if(!f)return`<div class="th doc">…</div>`;const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}${lk?'':`<button data-act="rmatt2" data-k="${kind}" data-i="${i}" data-id="${esc(id)}" aria-label="حذف المرفق">×</button>`}</div>`}).join('')}${lk?'':`<label class="btn sm g">+ إضافة<input type="file" accept="${acc}" multiple data-up2="${kind}:${i}:${c}" hidden></label>`}</div></div>`};
+ return`<div class="attw">${sec(CATS[0],'image/*')}${sec(CATS[1],'image/*,application/pdf')}${sec(CATS[2],'image/*,application/pdf')}</div>`}
 function listCard(key,title,fields,o={}){const arr=S[key],lk=isLocked();
  const cols=fields.map(f=>f.w?'minmax(0,2fr)':'minmax(0,1fr)').join(' ')+(lk?'':' 44px');
  const rows=arr.map((it,i)=>`<div class="row" style="--cols:${cols}">${fields.map(f=>F(f.l,`${key}.${i}.${f.f}`,f)).join('')}${lk?'':`<button class="x" data-act="del" data-k="${key}" data-i="${i}" aria-label="حذف البند">×</button>`}</div>${o.after?o.after(i):''}`).join('');
@@ -468,8 +476,7 @@ function step2(){const lk=isLocked();
  ${F('تاريخ الحادث',`acc.${i}.date`,{type:'date'})}${F('رقم محضر الحادث (اختياري)',`acc.${i}.report`)}${F('قيمة تحملات الحادث (EGP)',`acc.${i}.excess`,{n:1,hint:'قيمة الإصلاح حسب مطالبة التوكيل'})}${P(a.repair)?F('قيمة الإصلاح المستحقة على المستأجر (EGP)',`acc.${i}.repair`,{n:1,hint:'مسجّلة في تسوية قديمة — امسحها لو مكررة مع التحملات'}):''}${F('عدد أيام توقف السيارة',`acc.${i}.dtDays`,{n:1,hint:'الحد الأقصى 14 يومًا'})}${F('سعر يوم التوقف (EGP)',`acc.${i}.dtRate`,{n:1})}${F('أيام الإيجار المدفوعة المتبقية',`acc.${i}.paid`,{n:1,hint:'لو أكتر من أيام التوقف الفرق بيرجع للمستأجر، ولو أقل الفرق بيتحسب عليه. سيبها فاضية لو مش محتاجها'})}</div>
  <div style="margin-top:10px"><b style="font-size:14px">مصروفات إضافية للحادث (ونش، نقل…)</b>${(a.ex||[]).map((x,j)=>`<div class="fs" style="align-items:end">${F('الوصف',`acc.${i}.ex.${j}.desc`,{ph:'مصروفات نقل السيارة بالونش'})}${F('المبلغ (EGP)',`acc.${i}.ex.${j}.amount`,{n:1})}${lk?'':`<div class="f" style="flex:0 0 auto"><button class="btn sm r" data-act="accxdel" data-i="${i}" data-j="${j}">حذف</button></div>`}</div>`).join('')}${lk?'':`<div class="bar"><button class="btn sm g" data-act="accxadd" data-i="${i}">+ مصروف إضافي للحادث</button></div>`}</div>
  <div class="fs one">${F('وصف الحادث',`acc.${i}.desc`,{area:1})}${F('وصف التلفيات',`acc.${i}.damage`,{area:1})}${F('ملاحظات',`acc.${i}.notes`,{area:1})}</div><div class="calc" data-o="acc${i}"></div>
- <div class="att">${(a.files||[]).map(id=>{const f=ATT[id];if(!f)return`<div class="th doc">…</div>`;const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}${lk?'':`<button data-act="rmatt" data-i="${i}" data-id="${esc(id)}" aria-label="حذف المرفق">×</button>`}</div>`}).join('')}
- ${lk?'':`<label class="btn sm g">+ صور الحادث والتلفيات<input type="file" accept="image/*" multiple data-up="${i}" hidden></label><label class="btn sm g">+ تقرير الحادث / فواتير / مستندات<input type="file" accept="image/*,application/pdf" multiple data-up="${i}" hidden></label>`}</div></div>`).join('');
+ ${attEdit('acc',i,a,lk,'صور الحادث')}</div>`).join('');
  const acc=`<details class="card"${S.acc.length?' open':''}><summary>تسجيل حادث<span class="badge" data-sum="acc"></span></summary><div class="bd"><p class="hint" style="margin-bottom:10px">التحملات والإصلاح والتوقف الخاصة بالحادث تُسجَّل هنا فقط — لا تكررها في البنود العامة.</p>${accs}${lk?'':`<button class="btn sm g" data-act="add" data-k="acc">+ تسجيل حادث</button>`}</div></details>`;
  return`${listCard('credits','المبالغ الإضافية المستحقة للمستأجر',[{f:'type',l:'النوع',opts:Object.entries(CR).map(([k,v])=>[k,v[0]])},DESC,AMT],{add:'إضافة مبلغ',hint:'مبالغ تُضاف إلى رصيد المستأجر بخلاف التأمين.'})}
  ${(()=>{if(!S.wash.length)S.wash.push({desc:'',amount:''});return`<details class="card"${P(S.wash[0].amount)?' open':''}><summary>غسيل وتنظيف السيارة<span class="badge" data-sum="wash"></span></summary><div class="bd"><div class="fs">${F('قيمة الغسيل والتنظيف (EGP)','wash.0.amount',{n:1})}</div></div></details>`})()}
@@ -477,7 +484,7 @@ function step2(){const lk=isLocked();
  ${km}${fuel}${delay}
  ${`<details class="card"${P(S.tip.amount)?' open':''}><summary>إكرامية المندوب<span class="badge" data-sum="tip"></span></summary><div class="bd"><div class="fs">${F('قيمة إكرامية المندوب (EGP)','tip.amount',{n:1,hint:'تُخصم من المستأجر، وتُسجَّل تلقائياً في مصروفات التسليم والاستلام وتُسلَّم للمندوب — لا تخص المالك'})}</div></div></details>`}
  ${acc}
- ${listCard('damage','تلفيات السيارة (بدون حادث)',[DESC,AMT])}
+ ${listCard('damage','تلفيات السيارة (بدون حادث)',[DESC,AMT],{after:i=>attEdit('damage',i,S.damage[i],isLocked(),'صور التلفيات')})}
  ${listCard('repair','تكاليف إصلاح أخرى (غير مرتبطة بحادث مسجل)',[DESC,AMT])}
  ${listCard('other','مصروفات أخرى',[DESC,AMT])}
  ${opsCard()}${ownerCard()}<div class="card"><h2>الملاحظات</h2><div class="fs one" style="margin-top:0">${F('ملاحظات تظهر للمستأجر في التقرير','notes',{area:1})}${F('ملاحظات إدارية داخلية (لا تظهر للمستأجر)','inotes',{area:1})}</div></div>
@@ -561,12 +568,12 @@ function step3(){const r=calc(S),lk=isLocked();
  ${lg?`<div class="card"><h3>سجل التعديلات</h3><ul class="log">${lg}</ul></div>`:''}`}
 
 function statusOpts(){const r=calc(S);if(!LOCKED.includes(S.status))return null;const b=['approved','sent'];return b.concat(r.state==='refund'?['await_refund','refunded']:r.state==='pay'?['await_payment','paid']:[],['closed'])}
-function step4(){const opts=statusOpts(),hasA=S.acc.some(hasAcc),ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;
+function step4(){const opts=statusOpts(),hasA=S.acc.some(hasAcc),hasD=S.damage.some(hasDmg),ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;
  return`<div class="card"><h2>إعدادات التقرير</h2><div class="fs">${F('لغة التقرير والرسالة','lang',{opts:[['ar','العربية'],['en','English'],['both','العربية والإنجليزية']],free:1})}
- ${hasA?`<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;align-self:end"><input type="checkbox" data-p="incAcc" style="width:22px;height:22px" ${S.incAcc?'checked':''}> إرفاق تقرير الحادث بالتسوية</label>`:''}</div>
+ ${hasA?`<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;align-self:end"><input type="checkbox" data-p="incAcc" style="width:22px;height:22px" ${S.incAcc?'checked':''}> إرفاق تقرير الحادث بالتسوية</label>`:''}${hasD?`<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;align-self:end"><input type="checkbox" data-p="incDmg" style="width:22px;height:22px" ${S.incDmg?'checked':''}> إرفاق تقرير التلفيات بالتسوية</label>`:''}</div>
  ${LOCKED.includes(S.status)?'':'<div class="msg e">التسوية غير معتمدة — لا يمكن تصديرها أو إرسالها للعميل قبل اعتماد المراجع. المعاينة متاحة فقط.</div>'}</div>
  <div class="card"><h2>معاينة التقرير</h2><div class="pvw" id="pvw"><div id="pv"></div></div>
- ${(()=>{const d=LOCKED.includes(S.status)?'':' disabled';return`<div class="bar"><button class="btn p" data-act="pdf"${d}>تحميل PDF</button><button class="btn p" data-act="png"${d}>تحميل PNG عالي الجودة</button><button class="btn g" data-act="print"${d}>طباعة (A4)</button>${hasA?`<button class="btn g" data-act="accpdf"${d}>تقرير الحادث PDF منفصل</button>`:''}</div>`})()}
+ ${(()=>{const d=LOCKED.includes(S.status)?'':' disabled';return`<div class="bar"><button class="btn p" data-act="pdf"${d}>تحميل PDF</button><button class="btn p" data-act="png"${d}>تحميل PNG عالي الجودة</button><button class="btn g" data-act="print"${d}>طباعة (A4)</button></div>${[[hasA,'acc','تقرير الحادث'],[hasD,'dmg','تقرير التلفيات']].filter(x=>x[0]).map(([_,m,l])=>`<div class="repx"><b>${l} منفصل</b><div class="bar" style="margin-top:6px"><button class="btn sm p" data-act="repx" data-m="${m}" data-f="wa-png"${d}>📲 واتساب صورة</button><button class="btn sm p" data-act="repx" data-m="${m}" data-f="wa-pdf"${d}>📲 واتساب PDF</button><button class="btn sm g" data-act="repx" data-m="${m}" data-f="png"${d}>تحميل صورة</button><button class="btn sm g" data-act="repx" data-m="${m}" data-f="pdf"${d}>تحميل PDF</button></div></div>`).join('')}`})()}
  <p class="hint" style="margin-top:8px">الطباعة: يُنشأ ملف PDF بمقاس A4 جاهز للطباعة، لأن نافذة الطباعة المباشرة غير مسموحة داخل Claude.</p></div>
  <div class="card"><h2>رسالة واتساب</h2><label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" data-p="waSum" style="width:22px;height:22px" ${S.waSum?'checked':''}> تضمين ملخص البنود</label>
  <div class="f"><textarea id="wa" style="min-height:240px;font-size:15px" dir="auto"></textarea></div>
@@ -612,7 +619,7 @@ function refresh(full){const r=calc(S);
 function updWaLink(){const a=$('#waLink'),w=$('#wa');if(!a||!w)return;const ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;a.href=`https://wa.me/${phone}?text=${encodeURIComponent(w.value)}`}
 
 let pvRO;
-function drawPreview(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;pv.innerHTML=`<div class="pvs">${reportHTML(S,S.lang,{withAcc:S.incAcc})}</div>`;scalePv();
+function drawPreview(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;pv.innerHTML=`<div class="pvs">${reportHTML(S,S.lang,{withAcc:S.incAcc,withDmg:S.incDmg})}</div>`;scalePv();
  if(!pvRO){pvRO=new ResizeObserver(scalePv)}pvRO.disconnect();pvRO.observe(w)}
 function scalePv(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;const s=pv.firstElementChild;if(!s)return;const avail=w.clientWidth-24;const k=Math.min(1,avail/794);s.style.transform=`scale(${k})`;s.style.transformOrigin=S.lang==='en'?'top left':'top right';pv.style.height=(s.offsetHeight*k)+'px';pv.style.direction=S.lang==='en'?'ltr':'rtl'}
 
@@ -1065,7 +1072,7 @@ const fname=(ext,suf='')=>`Innvii-Settlement-${String(S.info.order||'').replace(
 async function doExport(kind){if(!LOCKED.includes(S.status)){toast('لا يمكن التصدير قبل اعتماد المراجع');return}const r=calc(S);if(r.err.length&&!await confirmDlg('توجد أخطاء في التسوية لم تُصلح بعد. هل تريد المتابعة في التصدير؟','متابعة'))return;
  toast('جارٍ تجهيز الملف…');try{
   if(kind==='accpdf'){const c=await capture(reportHTML(S,S.lang,{mode:'acc'}));return saveFile(fname('pdf','-accident'),toPDF(c))}
-  const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc}));
+  const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc,withDmg:S.incDmg}));
   if(kind==='png'){const b=await new Promise(res=>c.canvas.toBlob(res,'image/png'));return saveFile(fname('png'),b,true)}
   await saveFile(fname('pdf',kind==='print'?'-A4':''),toPDF(c));if(kind==='print')toast('افتح ملف PDF واطبعه على ورق A4')}
  catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال وأعد المحاولة':'تعذر إنشاء الملف')}}
@@ -1083,7 +1090,7 @@ async function guard(){if(!dirty)return true;return new Promise(res=>{modal(`<h3
  $('#gS').onclick=async()=>{closeModal();res(await doSave(true))};$('#gD').onclick=()=>{closeModal();dirty=false;lsDel('innvii_draft');res(true)};$('#gC').onclick=()=>{closeModal();res(false)}})}
 async function guardOld(){if(!dirty)return true;return confirmDlg('توجد تعديلات غير محفوظة على التسوية الحالية. هل تريد تجاهلها؟','تجاهل التعديلات',true)}
 async function openS(id){const s=Store.list.find(x=>x.id===id);if(!s)return;if(!await guard())return;S=merge(blank(),clone(s));S.ops=merge(blankOps(),clone(Store.opsList.find(x=>x.id===id)||{}));dirty=false;waEdited=false;PEND.clear();DELQ.clear();
- const ids=S.acc.flatMap(a=>a.files||[]).concat(S.fines.flatMap(f=>f.files||[])).concat(evIds(S.ops)).concat(S.transfer.receipt?[S.transfer.receipt]:[]).filter(i=>!ATT[i]);for(const i of ids){const a=await Store.getAtt(i);if(a)ATT[i]=a}await cxLoadOdo(S.info.order);
+ const ids=S.acc.concat(S.damage).flatMap(a=>a.files||[]).concat(S.fines.flatMap(f=>f.files||[])).concat(evIds(S.ops)).concat(S.transfer.receipt?[S.transfer.receipt]:[]).filter(i=>!ATT[i]);for(const i of ids){const a=await Store.getAtt(i);if(a)ATT[i]=a}await cxLoadOdo(S.info.order);
  view='editor';step=LOCKED.includes(S.status)?4:1;render()}
 function compress(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{if(!/^image\//.test(file.type)||file.type==='image/svg+xml'){res(fr.result);return}
  const img=new Image();img.onload=()=>{let q=0.78,max=1400,out;for(let k=0;k<5;k++){const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<230000)break;max*=0.8;q-=0.08}res(out)};img.onerror=rej;img.src=fr.result};fr.readAsDataURL(file)})}
@@ -1151,10 +1158,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='view'){view=b.dataset.v;render();return}
  if(a==='new'){if(!await guard())return;S=blank();dirty=false;waEdited=false;PEND.clear();DELQ.clear();lsDel('innvii_draft');view='editor';step=1;render();return}
  if(a==='add'){const k=b.dataset.k;S[k].push(clone(TPL[k]));dirty=true;render();return}
- if(a==='del'){const k=b.dataset.k,i=+b.dataset.i;if(k==='fines')(S.fines[i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)});if(k==='acc'){if(!await confirmDlg('حذف هذا الحادث وكل مرفقاته؟','حذف',true))return;(S.acc[i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)})}S[k].splice(i,1);dirty=true;render();return}
+ if(a==='del'){const k=b.dataset.k,i=+b.dataset.i;if(k==='fines'||k==='damage')(S[k][i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)});if(k==='acc'){if(!await confirmDlg('حذف هذا الحادث وكل مرفقاته؟','حذف',true))return;(S.acc[i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)})}S[k].splice(i,1);dirty=true;render();return}
  if(a==='rmev'){const k=b.dataset.k,id=b.dataset.id;S.ops.ev[k]=(S.ops.ev[k]||[]).filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
  if(a==='evshare'){await evShare(b.dataset.kind,b.dataset.who);return}
  if(a==='rmfatt'){const i=+b.dataset.i,id=b.dataset.id;S.fines[i].files=(S.fines[i].files||[]).filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
+ if(a==='rmatt2'){const it=(S[b.dataset.k]||[])[+b.dataset.i],id=b.dataset.id;if(!it)return;it.files=(it.files||[]).filter(x=>x!==id);if(it.fc)delete it.fc[id];PEND.delete(id);DELQ.add(id);dirty=true;render();return}
  if(a==='rmatt'){const i=+b.dataset.i,id=b.dataset.id;S.acc[i].files=S.acc[i].files.filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
  if(a==='save'){await doSave();return}
  if(a==='rptype'){if(!myPerm().reports.includes(b.dataset.k))return;RP.type=b.dataset.k;renderReports();return}
@@ -1190,7 +1198,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   $('#anOk').onclick=async()=>{const nm=$('#anm').value.trim();const r2=clone(R);r2.names=r2.names||{};if(nm)r2.names[R.admin]=nm;else delete r2.names[R.admin];try{await FB.db.doc('config/roles').set(r2);FB.roles=r2;closeModal();toast('تم الحفظ');render()}catch(x){toast('تعذر الحفظ')}};return}
  if(a==='udel'){const em=b.dataset.e;if(!await confirmDlg(`إزالة صلاحيات ${em}؟ لن يستطيع الدخول للنظام.`,'إزالة',true))return;const r2=clone(FB.roles);delete r2.emails[em];try{await FB.db.doc('config/roles').set(r2);FB.roles=r2;renderSettings()}catch(x){toast('تعذر الحفظ')}return}
  if(a==='migrate'){const L=lsGet('innvii_stl')||[];if(!await confirmDlg(`رفع ${L.length} تسوية من هذا الجهاز إلى القاعدة المشتركة؟ التسويات المعتمدة ستُرفع كمسودات لإعادة مراجعتها${Store.canApprove?' (إلا إذا كنت مراجعًا)':''}.`,'رفع'))return;let n=0;
-  for(const x of L){try{const o=merge(blank(),clone(x));if(Store.list.some(y=>y.id===o.id))o.id=nextId();if(!Store.canApprove&&LOCKED.includes(o.status))o.status='draft';const ids=o.acc.flatMap(q=>q.files||[]).concat(o.fines.flatMap(q=>q.files||[])).concat(o.transfer.receipt?[o.transfer.receipt]:[]);
+  for(const x of L){try{const o=merge(blank(),clone(x));if(Store.list.some(y=>y.id===o.id))o.id=nextId();if(!Store.canApprove&&LOCKED.includes(o.status))o.status='draft';const ids=o.acc.concat(o.damage).flatMap(q=>q.files||[]).concat(o.fines.flatMap(q=>q.files||[])).concat(o.transfer.receipt?[o.transfer.receipt]:[]);
    for(const id of ids){let v=null;try{v=await IDB.op('readonly',q=>q.get(id))}catch(e){}v=v||lsGet('innvii_att_'+id);if(v)await Store.putAtt(id,v)}await Store.put(o);n++}catch(e){}}
   if(n===L.length)lsSet('innvii_stl',[]);toast(`تم رفع ${n} من ${L.length}`);renderSettings();return}
  if(a==='dlrc'){const f=ATT[S.transfer.receipt];if(!f)return;const [hd,b64]=f.data.split(',');const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const blob=new Blob([u8],{type:(hd.match(/data:([^;]+)/)||[])[1]||''});const ext=(/^data:image\/(\w+)/.exec(f.data)||[])[1]||'pdf';await saveFile(`Innvii-${String(S.info.order||'').replace(/[^\w-]/g,'')||'Settlement'}-receipt.${ext==='jpeg'?'jpg':ext}`,blob,ext!=='pdf');return}
@@ -1203,9 +1211,16 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   log('reopened',{net:calc(S).net});S.status='review';S.reviewed=false;dirty=true;await doSave(true);step=2;render();return}
  if(a==='preview'){modal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>معاينة التسوية</b><button class="btn sm g" data-act="close">إغلاق</button></div><div class="pvw" id="pvw"><div id="pv"></div></div>`,true);drawPreview();return}
  if(['pdf','png','print','accpdf'].includes(a)){await doExport(a);return}
+ if(a==='repx'){if(!LOCKED.includes(S.status)){toast('اعتمد التسوية أولًا');return}if(dirty&&!await doSave(true))return;const m=b.dataset.m,f=b.dataset.f,wa=f.startsWith('wa-'),png=f.endsWith('png'),lbl=m==='dmg'?'تقرير التلفيات':'تقرير الحادث',suf=m==='dmg'?'-damage':'-accident';
+  let blob,name;try{const c=await capture(reportHTML(S,S.lang,{mode:m}));if(png){blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'));name=fname('png',suf)}else{blob=toPDF(c);name=fname('pdf',suf)}}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الملف');return}
+  if(!wa){await saveFile(name,blob,png);return}
+  const text=S.lang==='en'?`Dear ${S.info.renter||''},\nPlease find attached the ${m==='dmg'?'damage':'accident'} report for booking No. ${S.info.order||''}.\nInnvii team`:`السيد/ ${S.info.renter||''}\nمرفق ${lbl} الخاص بالحجز رقم ${S.info.order||''}.\nفريق Innvii`;
+  const file=new File([blob],name,{type:png?'image/png':'application/pdf'});let shared=false;
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('تم إلغاء الإرسال');return}}
+  if(!shared){try{await navigator.clipboard.writeText(text)}catch(e){}await saveFile(name,blob,png);const a2=$('#waLink');if(a2)window.open(a2.href,'_blank');toast('تم تحميل الملف ونسخ الرسالة — أرفقه في محادثة واتساب')}return}
  if(a==='share'){const r=calc(S);if(!LOCKED.includes(S.status)){toast('اعتمد التسوية أولًا');return}if(r.state==='refund'&&!S.transfer.receipt){toast('ارفع إيصال التحويل أولًا');return}if(dirty&&!await doSave(true))return;
   const text=$('#wa')?$('#wa').value:waText(S,S.lang,S.waSum),fmtF=b.dataset.f;toast('جارٍ تجهيز الملف…');let blob,name;
-  try{const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc}));if(fmtF==='png'){blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'));name=fname('png')}else{blob=toPDF(c);name=fname('pdf')}}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الملف');return}
+  try{const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc,withDmg:S.incDmg}));if(fmtF==='png'){blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'));name=fname('png')}else{blob=toPDF(c);name=fname('pdf')}}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الملف');return}
   const file=new File([blob],name,{type:fmtF==='png'?'image/png':'application/pdf'});let shared=false;
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('تم إلغاء الإرسال');return}}
   if(!shared){try{await navigator.clipboard.writeText(text)}catch(e){}await saveFile(name,blob,fmtF==='png');const a2=$('#waLink');if(a2)window.open(a2.href,'_blank');toast('تم تحميل الملف ونسخ الرسالة — أرفق الملف في محادثة واتساب')}
@@ -1214,7 +1229,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='regen'){waEdited=false;$('#wa').value=waText(S,S.lang,S.waSum);updWaLink();return}
  if(a==='open'){e.preventDefault();if(e.target.closest('[data-act="delS"]'))return;await openS(b.dataset.id);return}
  if(a==='delS'){e.stopPropagation();const id=b.dataset.id;if(!canDelS(Store.list.find(x=>x.id===id))){toast('الحذف متاح للمسودات بس');return}if(!await confirmDlg(`حذف تسوية الحجز ${(Store.list.find(x=>x.id===id)||{info:{}}).info.order||''} نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.`,'حذف نهائي',true))return;try{await Store.del(id);if(S.id===id){S=blank();dirty=false}toast('تم الحذف');renderRegTable()}catch(x){toast('تعذر الحذف')}return}
- if(a==='backup'){const atts={},bids=new Set();for(const s of Store.list)for(const id of (s.acc||[]).flatMap(ac=>ac.files||[]).concat((s.fines||[]).flatMap(fi=>fi.files||[])).concat(s.transfer&&s.transfer.receipt?[s.transfer.receipt]:[]))bids.add(id);for(const o of Store.opsList){evIds(o).forEach(i=>bids.add(i));if(o.ownerPay&&o.ownerPay.receipt)bids.add(o.ownerPay.receipt)}toast('جارٍ تجهيز النسخة الاحتياطية…');const cim={};for(const dd of Store.cexp||[])for(const v of Object.values(dd.odo||{}))if(v&&v.img){const x=await cimgGet(v.img);if(x)cim[v.img]=x}for(const id of bids){const x=ATT[id]||await Store.getAtt(id);if(x)atts[id]=x}
+ if(a==='backup'){const atts={},bids=new Set();for(const s of Store.list)for(const id of (s.acc||[]).concat(s.damage||[]).flatMap(ac=>ac.files||[]).concat((s.fines||[]).flatMap(fi=>fi.files||[])).concat(s.transfer&&s.transfer.receipt?[s.transfer.receipt]:[]))bids.add(id);for(const o of Store.opsList){evIds(o).forEach(i=>bids.add(i));if(o.ownerPay&&o.ownerPay.receipt)bids.add(o.ownerPay.receipt)}toast('جارٍ تجهيز النسخة الاحتياطية…');const cim={};for(const dd of Store.cexp||[])for(const v of Object.values(dd.odo||{}))if(v&&v.img){const x=await cimgGet(v.img);if(x)cim[v.img]=x}for(const id of bids){const x=ATT[id]||await Store.getAtt(id);if(x)atts[id]=x}
   const data=JSON.stringify({app:'innvii-settlements',version:1,exported:new Date().toISOString(),settings:SET,settlements:Store.list,ops:Store.opsList,cexp:Store.cexp||[],custody:Store.cust||[],cimg:cim,attachments:atts});
   await saveFile(`innvii-settlements-backup-${iso(new Date())}.json`,new Blob([data],{type:'application/json'}));return}
  if(a==='rmlogo'){SET.logo='';try{await Store.putSet()}catch(x){toast('تعذر الحفظ — متاح للمسؤول فقط')}render();return}
@@ -1253,6 +1268,8 @@ document.addEventListener('change',async e=>{const el=e.target;
  if(el.dataset.ev){const k=el.dataset.ev;S.ops.ev=S.ops.ev||{};for(const f of el.files){try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.ops.ev[k]=(S.ops.ev[k]||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الصورة')}}render();return}
  if(el.dataset.upf!=null){const i=+el.dataset.upf;for(const f of el.files){if(f.type==='application/pdf'&&f.size>170000){toast(`الملف ${f.name} أكبر من 170KB — ارفعه كصورة (لقطة شاشة) ليظهر في التقرير`);continue}
   try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.fines[i].files=(S.fines[i].files||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الملف '+f.name)}}render();return}
+ if(el.dataset.up2){const[k,ii,c]=el.dataset.up2.split(':'),it=(S[k]||[])[+ii];if(!it)return;for(const f of el.files){if(f.type==='application/pdf'&&f.size>170000){toast(`الملف ${f.name} أكبر من 170KB — ارفعه كصورة (لقطة شاشة) ليظهر في التقرير`);continue}
+  try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);it.files=(it.files||[]).concat(id);it.fc=Object.assign({},it.fc||{},{[id]:c});dirty=true}catch(x){toast('تعذر قراءة الملف '+f.name)}}render();return}
  if(el.dataset.up!=null){const i=+el.dataset.up;for(const f of el.files){if(f.type==='application/pdf'&&f.size>170000){toast(`الملف ${f.name} أكبر من الحد المسموح (170KB) — احتفظ به خارج النظام أو ارفعه كصورة`);continue}
   try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.acc[i].files=(S.acc[i].files||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الملف '+f.name)}}render();return}
  if(el.id==='rcUp'){const f=el.files[0];if(!f)return;if(f.type==='application/pdf'&&f.size>170000){toast('ملف PDF أكبر من 170KB — ارفع الإيصال كصورة');return}

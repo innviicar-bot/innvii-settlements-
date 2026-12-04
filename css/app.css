@@ -231,3 +231,11 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .sh-let .subj{background:#fff5d1;border-inline-start:5px solid #111;border-radius:10px;padding:8px 14px;font-weight:700;color:#111;margin:10px 0}
 .sh-let .cl{text-align:center;font-weight:700;background:#fff5d1;border-radius:999px;padding:6px 14px;margin:12px auto 6px;max-width:420px}
 .sh-let .sg{font-weight:700;color:#111}
+
+.attw{display:grid;gap:10px;margin-top:12px}
+.attg{border:1px dashed var(--line);border-radius:12px;padding:10px}
+.attg-h{font-weight:600;font-size:14px;margin-bottom:6px}
+.attg .att{margin-top:0}
+.repx{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px}
+.sh-att{margin-top:12px}
+.sh-att-h{font-weight:700;font-size:13px;border-inline-start:4px solid var(--y);padding-inline-start:8px;margin-bottom:6px}
