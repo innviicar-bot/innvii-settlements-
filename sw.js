@@ -5,7 +5,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Innvii', {
-    body: d.body || '', icon: 'assets/icon-180.png', badge: 'assets/favicon.png',
+    body: d.body || '', icon: 'assets/icon-192.png', badge: 'assets/favicon.png',
     dir: 'rtl', lang: 'ar', tag: d.tag || undefined, data: { url: d.url || './' }
   }));
 });
