@@ -484,8 +484,8 @@ function step2(){const lk=isLocked();
  ${km}${fuel}${delay}
  ${`<details class="card"${P(S.tip.amount)?' open':''}><summary>إكرامية المندوب<span class="badge" data-sum="tip"></span></summary><div class="bd"><div class="fs">${F('قيمة إكرامية المندوب (EGP)','tip.amount',{n:1,hint:'تُخصم من المستأجر، وتُسجَّل تلقائياً في مصروفات التسليم والاستلام وتُسلَّم للمندوب — لا تخص المالك'})}</div></div></details>`}
  ${acc}
- ${listCard('damage','تلفيات السيارة (بدون حادث)',[DESC,AMT],{after:i=>attEdit('damage',i,S.damage[i],isLocked(),'صور التلفيات')})}
- ${listCard('repair','تكاليف إصلاح أخرى (غير مرتبطة بحادث مسجل)',[DESC,AMT])}
+ ${listCard('damage','تلفيات السيارة وتكاليف الإصلاح (بدون حادث)',[DESC,AMT],{after:i=>attEdit('damage',i,S.damage[i],isLocked(),'صور التلفيات')})}
+ ${S.repair.some(x=>P(x.amount)||String(x.desc||'').trim())?listCard('repair','تكاليف إصلاح (مسجّلة قديمًا — انقلها لبند التلفيات)',[DESC,AMT]):''}
  ${listCard('other','مصروفات أخرى',[DESC,AMT])}
  ${opsCard()}${ownerCard()}<div class="card"><h2>الملاحظات</h2><div class="fs one" style="margin-top:0">${F('ملاحظات تظهر للمستأجر في التقرير','notes',{area:1})}${F('ملاحظات إدارية داخلية (لا تظهر للمستأجر)','inotes',{area:1})}</div></div>
  <div class="bar"><button class="btn g" data-act="step" data-s="1">السابق</button><button class="btn p" data-act="step" data-s="3">التالي: المراجعة</button></div>`}
