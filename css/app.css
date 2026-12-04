@@ -188,3 +188,8 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .boot img{width:84px;height:84px;border-radius:22px;animation:bootp 1.2s ease-in-out infinite}
 @keyframes bootp{50%{opacity:.55;transform:scale(.96)}}
 @media(prefers-reduced-motion:reduce){.boot img{animation:none}}
+
+.hello{color:#e8e8e4;font-size:14px;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.hello b{background:var(--y);color:#111;border-radius:8px;padding:1px 10px;font-weight:700}
+.hello span{color:#bdbdb8;font-size:13px}
+@media(max-width:720px){.hello{font-size:13.5px}}
