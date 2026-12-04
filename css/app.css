@@ -125,6 +125,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
  .stack td::before{content:attr(data-l);display:block;font-size:11.5px;color:var(--mut);font-weight:400;margin-bottom:1px}
  .stack td:first-child{grid-column:1/-1;font-size:17px;font-weight:700;padding-bottom:6px!important;border-bottom:1px dashed var(--line)}
  .stack td:last-child{grid-column:1/-1}
+ .stack td.wide{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.35}
  .stack td:last-child::before{display:none}
  .stack td:empty{display:none}
  .stack td:last-child .btn,.stack td:last-child .bar{width:100%}
