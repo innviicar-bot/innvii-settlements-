@@ -457,7 +457,7 @@ function renderEditor(){cxPrefill();
 function ownerStep1(){const oi=ownerInfo(S);if(!S.ops.owner&&oi.name)S.ops.owner=oi.name;if(String(S.ops.comm).trim()===''&&oi.comm)S.ops.comm=oi.comm;
  return`<div class="card" style="order:2"><h2>بيانات مالك السيارة (داخلي)</h2><div class="fs">${F('اسم مالك السيارة','ops.owner',{req:1,free:1})}${F('رقم واتساب مالك السيارة','ops.ownerPhone',{type:'tel',req:1,free:1,ph:'010…',hint:'لإرسال كشف المستحقات وإيصال التحويل'})}${F('نسبة عمولة Innvii من المالك %','ops.comm',{n:1,req:1,free:1,ph:'مثال: 20 أو 23',hint:'تُخصم من الكيلومترات والتأخير فقط'})}</div><p class="hint" style="margin-top:8px">لا تظهر للمستأجر، ويمكن تعديلها بعد الاعتماد.</p></div>`}
 function step1(){const I=S.info,opt=I.make||I.model||I.plate||I.start||I.end||I.ret||I.days||I.rate||I.title==='f';return`<div class="card"><h2>بيانات المستأجر والحجز</h2><div class="fs">
- ${F('اسم العميل','info.renter',{req:1})}${F('رقم الحجز','info.order',{req:1})}
+ ${F('رقم الحجز','info.order',{req:1,hint:'اكتبه الأول — لو المندوب أو جدول التسليمات سجّل الحجز ده، اسم المستأجر بيتملى لوحده'})}${F('اسم المستأجر','info.renter',{req:1})}
  ${F('رقم واتساب العميل','info.phone',{type:'tel',ph:'+20 10…',hint:'الرقم الذي ستُرسل عليه التسوية — بالصيغة الدولية'})}
  ${F('مبلغ التأمين المدفوع (EGP)','info.deposit',{n:1,hint:'أساس حساب المبلغ المتبقي'})}</div></div>
  ${ownerStep1()}
@@ -1256,6 +1256,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
  if(el.dataset.n){const c=cleanNum(v);if(c!==v){el.value=c;v=c}}
  if(p==='status'){const old=S.status;if((v==='refunded'||v==='paid')&&!S.transfer.date){toast('سجّل تاريخ التحويل وطريقته أولًا');el.value=old;return}S.status=v;log('status',{st:v})}
  setP(S,p,v);dirty=true;
+ if(p==='info.order'&&!String(S.info.renter||'').trim()){const o=normO(v),src=o&&((Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter)||(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter));if(src){S.info.renter=src.renter;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(src.renter)&&d.phone);if(r&&!String(S.info.phone||'').trim())S.info.phone=r.phone;const ri=$('#f_info_renter'),pi=$('#f_info_phone');if(ri)ri.value=S.info.renter;if(pi)pi.value=S.info.phone||'';toast('اتملى اسم المستأجر من بيانات الحجز')}}
  if(['lang','incAcc','waSum'].includes(p))waEdited=false;
  if(el.dataset.rr){render();return}
  refresh()});
