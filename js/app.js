@@ -393,7 +393,7 @@ const AMT={f:'amount',l:'المبلغ (EGP)',n:1},DESC={f:'desc',l:'الوصف',
 /* ---------- views ---------- */
 function myName(){return((FB.roles&&FB.roles.names)||{})[Store.uid]||String(Store.uid||'').split('@')[0]}
 function hello(){const h=$('#hello');if(!h)return;if(Store.mode!=='firebase'||!Store.role||Store.role==='courier'){h.innerHTML='';h.style.display='none';return}h.style.display='';h.innerHTML=`أهلاً بيك يا <b>${esc(myName())}</b> 👋 <span>الوظيفة: ${esc(ROLE[Store.role]||'')}</span>`}
-function render(){hello();
+function render(){hello();{const sn=$('#subNav');if(sn&&view!=='reports'){sn.style.display='none';sn.innerHTML=''}}
  $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');{const ns=$('#nSch');if(ns)ns.classList.toggle('on',view==='sched')}regBadge();
  $('#brand').innerHTML=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii"><small>نظام التسويات المالية</small>`:`Innvii <small>نظام التسويات المالية</small>`;
  document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
@@ -738,9 +738,9 @@ function rpBuild(){const T=RP.type,st=stlRows();
  return{title:'الملخص العام',kpis:k,counts:cnt}}
 function rpVal(c,x){const v=x[c[0]];if(c[2]==='n')return fmtS(v||0);if(c[2]==='c')return String(v||0);if(c[2]==='d')return fd(v);return esc(v??'')}
 function renderReports(){if(!RP.month)RP.month=curMonth();
+ {const sn=$('#subNav');if(sn){sn.innerHTML=RTYPES.map(([k,l])=>`<button class="${RP.type===k?'on':''}" data-act="rptype" data-k="${k}">${l}</button>`).join('');sn.style.display='';const on=sn.querySelector('.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}}}
  $('#view').innerHTML=`<div class="hl"><h1>التقارير<small>من التسويات المعتمدة — التاريخ حسب تاريخ بداية الريكوست</small></h1><button class="btn y" data-act="rppdf">طباعة التقرير (PDF)</button></div>
- <div class="card"><div class="bar" style="margin-top:0">${RTYPES.map(([k,l])=>`<button class="btn sm ${RP.type===k?'p':'g'}" data-act="rptype" data-k="${k}">${l}</button>`).join('')}</div>
- <div class="fs" style="margin-top:14px">${fHTML(RP,'rp')}</div></div><div id="rpOut"></div>`;drawReport()}
+ <div class="card"><div class="fs" style="margin-top:0">${fHTML(RP,'rp')}</div></div><div id="rpOut"></div>`;drawReport()}
 function drawReport(){const el=$('#rpOut');if(!el)return;if(RP.type==='ops'){el.innerHTML=`<div class="card" style="padding:12px 16px"><h2 style="margin:0">أرباح التسليم والاستلام — ${rpPeriod()}</h2><p class="hint" style="margin:4px 0 0">صافي ربح أو خسارة كل ريكوست — كل ريكوست بيتحسب في الشهر اللي بدأ فيه.</p></div><div id="opsT"></div>`;drawOps();return}const d=rpBuild();
  if(d.kpis){el.innerHTML=`<div class="card"><h2>${d.title} — ${rpPeriod()}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${d.kpis.map(([l,v,t])=>`<div class="card" style="margin:0;padding:14px;${t==='b'?'background:var(--y);border-color:var(--y)':''}"><div class="hint" style="${t==='b'?'color:#111':''}">${l}</div><div class="num" style="font-size:22px;font-weight:700">${t==='c'?v:fmtS(v)}</div></div>`).join('')}</div>
   ${d.counts.length?`<h3 style="margin-top:16px">حالات التسويات في الفترة (كل التسويات)</h3><div class="bar">${d.counts.map(([l,n])=>`<span class="chip">${l}: <b>${n}</b></span>`).join('')}</div>`:''}<p class="hint" style="margin-top:12px">ربح الشركة من التسويات = الاستقطاعات − مستحقات الملاك. إكراميات المندوبين تُخصم من مصروفات التسليم والاستلام وتُسلَّم للمندوب. (الأرقام بين قوسين = خسارة)</p></div>`;return}

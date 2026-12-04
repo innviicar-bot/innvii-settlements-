@@ -16,6 +16,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .nav{display:flex;gap:6px;flex-wrap:wrap}
 .nav button{background:transparent;border:1px solid #3a3a3a;color:#eee;border-radius:999px;padding:8px 14px;min-height:42px;cursor:pointer}
 .nav button.on{background:var(--y);color:#111;border-color:var(--y);font-weight:600}
+.nav.sub{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-top:1px solid #2c2c2c;margin-top:0;padding-top:8px}
+.nav.sub::-webkit-scrollbar{display:none}
+.nav.sub button{flex:none;white-space:nowrap}
 .wrap{max-width:1240px;margin:auto;padding:18px max(4vw,14px) 130px}
 .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .steps button{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:54px;cursor:pointer;text-align:start}
