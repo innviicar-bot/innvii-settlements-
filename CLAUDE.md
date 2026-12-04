@@ -34,7 +34,7 @@ admin (everything + users/settings) · reviewer (approves, can edit after approv
 - Delivery/pickup: revenue minus courier expenses (tip, fuel for out-of-governorate, tolls, transport) = company profit; each request counts in the month it starts.
 - Settlements are identified by booking (request) number; the STL-… id is internal only.
 - Courier entries link to settlements by booking number (normalised: spaces and # ignored, upper case). A courier entry for a booking with no settlement shows the accountant a "new requests from couriers" list.
-- Delivery schedule: staff assign each delivery/pickup (booking, type, Cairo date-time, place, courier). Courier gets a push when assigned, 48 h before, and the morning of the day (from 07:00); staff get an alert if 3 h after the slot there is no odometer reading. iPhone push works only after Add to Home Screen (iOS 16.4+).
+- Delivery schedule: staff assign each delivery/pickup (booking, type, Cairo date-time, place, courier). A request has a delivery leg and a pickup leg (same courier by default, can differ), plus renter name. The courier gets a push when assigned and 24 h before each leg; staff get an alert if 3 h after the slot there is no odometer reading. iPhone push works only after Add to Home Screen (iOS 16.4+).
 - Renter message/statement: Arabic, English or both; only non-zero items; transfer receipt attached once the remaining deposit is transferred; ask for a rating.
 
 ## Working rules

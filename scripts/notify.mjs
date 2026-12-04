@@ -1,7 +1,6 @@
 // Hourly: sends push notifications for the delivery/pickup schedule (Firestore collection "tasks").
 //  - when a request is assigned to a courier
-//  - 48 hours before it
-//  - on the morning of the day (from 07:00 Cairo time, or 3 hours before for very early slots)
+//  - 24 hours before it (delivery and pickup are separate tasks, so each gets its own reminder)
 //  - to staff, if 3 hours after the slot the courier has not logged the odometer reading
 // Usage: FIREBASE_SERVICE_ACCOUNT='<json>' node scripts/notify.mjs [--dry]
 import admin from 'firebase-admin';
@@ -34,8 +33,6 @@ function cairoToUtc(s) {
   const naive = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
   let t = naive - offset(naive); t = naive - offset(t); return t;
 }
-const cairoDate = ms => { const p = parts(ms); return `${p.year}-${p.month}-${p.day}`; };
-const cairoHour = ms => +parts(ms).hour;
 const dayName = ms => new Intl.DateTimeFormat('ar-EG', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(ms));
 const timeStr = ms => new Intl.DateTimeFormat('ar-EG', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 
@@ -72,18 +69,17 @@ for (const doc of tasksSnap.docs) {
   if (t.status === 'done' || !t.courier) continue;
   const at = cairoToUtc(t.at); if (!at) continue;
   const s = { ...(t.sent || {}) }, before = JSON.stringify(s), left = at - now;
-  const what = `${TYPE[t.type] || ''} — حجز ${t.order}`, where = t.place ? ` — ${t.place}` : '';
+  const what = `${TYPE[t.type] || ''} — حجز ${t.order}${t.renter ? ' (' + t.renter + ')' : ''}`, where = t.place ? `\n📍 ${t.place}` : '';
   const tag = id => `${doc.id}-${id}`;
 
   if (!s.assign) {
     if (left > -3 * H) await push(t.courier, { title: 'ريكوست جديد ليك 🚗', body: `${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('assign') });
     s.assign = now;
-    if (left <= 48 * H) s.d2 = now;
-    if (left <= 12 * H) s.day = now;
+    if (left <= 24 * H) s.d1 = now;
   }
-  if (!s.d2 && left <= 48 * H && left > 0) { await push(t.courier, { title: 'تذكير: باقي يومين', body: `${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('d2') }); s.d2 = now; }
-  if (!s.day && left > 0 && ((cairoDate(now) === cairoDate(at) && cairoHour(now) >= 7) || left <= 3 * H)) {
-    await push(t.courier, { title: `النهارده: ${TYPE[t.type] || ''}`, body: `حجز ${t.order} الساعة ${timeStr(at)}${where}`, tag: tag('day') }); s.day = now;
+  if (!s.d1 && left <= 24 * H && left > 0) {
+    await push(t.courier, { title: `تذكير: بكرة ${TYPE[t.type] || ''}`, body: `${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('d1') });
+    s.d1 = now;
   }
   if (!s.late && now > at + 3 * H) {
     if (!(await odoLogged(t.order, t.type === 'p' ? 'rIn' : 'rOut'))) {
