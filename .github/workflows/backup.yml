@@ -1,0 +1,33 @@
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: '0 1 * * *'   # every day at 03:00 Cairo time (01:00 UTC)
+  workflow_dispatch:       # "Run workflow" button for a backup on demand
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - name: Export Firestore
+        run: node scripts/backup.mjs backup
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Name the backup by date
+        id: d
+        run: echo "date=$(TZ=Africa/Cairo date +%Y-%m-%d_%H%M)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: innvii-backup-${{ steps.d.outputs.date }}
+          path: backup
+          retention-days: 90
+

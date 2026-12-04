@@ -1,0 +1,1041 @@
+{
+/*CALC-START*/
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toLat=v=>String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.').replace(/٬/g,',');
+const num=v=>{const n=parseFloat(toLat(v).replace(/,/g,''));return isFinite(n)?n:0};
+const P=v=>{const n=num(v);return n>0?Math.round(n*100):0}; // amounts in piasters (integer) — exact to 2 decimals
+const RND=p=>Math.round(p/100)*100; // round every amount to the nearest whole pound (0.5 rounds up)
+const fmt=p=>{p=Math.round(p);const neg=p<0;p=Math.abs(p);const s=p%100===0?(p/100).toLocaleString('en-US'):(p/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return(neg?'-':'')+s};
+const fmtR=p=>(p/100).toLocaleString('en-US',{maximumFractionDigits:3});
+const fmtN=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+const pd=s=>{if(!s)return null;const d=new Date(String(s).length<=10?s+'T00:00:00':s);return isNaN(d)?null:d};
+const p2=n=>String(n).padStart(2,'0');
+const fd=s=>{const d=pd(s);return d?`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`:''};
+const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const dayDiff=(a,b)=>{const x=pd(a),y=pd(b);return x&&y?Math.round((y-x)/864e5):0};
+const pdU=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(v||''));return m?Date.UTC(+m[1],m[2]-1,+m[3],+(m[4]||0),+(m[5]||0)):null};
+const minsBetween=(a,b)=>{const x=pdU(a),y=pdU(b);return x==null||y==null?null:Math.round((y-x)/6e4)};
+const days24=m=>m==null||m<0?0:Math.max(1,Math.ceil(m/1440)); // every started 24h = one day
+const fdt=v=>{const d=fd(v);if(!d)return'';const m=/T(\d{2}):(\d{2})/.exec(String(v));return m?`${d} ${m[1]}:${m[2]}`:d};
+const dW=n=>n===1?'يوم':n===2?'يومان':n>=3&&n<=10?'أيام':'يومًا';
+const dN=n=>n===1?'يوم واحد':n===2?'يومان':`${n} ${dW(n)}`;
+const durT=(m,en)=>{const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60,o=[];if(d)o.push(en?`${d} d`:dN(d));if(h)o.push(en?`${h} h`:`${h} ساعة`);if(mi||!o.length)o.push(en?`${mi} min`:`${mi} دقيقة`);return o.join(en?' ':' و')};
+const addWD=(s,n)=>{const d=pd(s);if(!d)return null;let k=0;while(k<n){d.setDate(d.getDate()+1);const w=d.getDay();if(w!==5&&w!==6)k++}return d};
+const join=(...a)=>a.filter(x=>x!=null&&String(x).trim()!=='').join(' — ');
+const K={tip:['إكرامية المندوب','Courier tip'],wash:['غسيل وتنظيف السيارة','Car wash & cleaning'],fine:['مخالفة مرورية','Traffic violation'],km:['فرق الكيلومترات','Excess mileage'],fuel:['فرق الوقود','Fuel difference'],delay:['التأخير في تسليم السيارة','Late return'],parking:['رسوم الانتظار','Waiting / parking fees'],damage:['تلفيات السيارة','Vehicle damage'],excess:['تحملات الحادث','Accident excess'],repair:['تكاليف الإصلاح','Repair costs'],down:['توقف السيارة أثناء الإصلاح','Vehicle downtime during repair'],other:['مصروفات أخرى','Other charges']};
+const ORDER=['wash','fine','km','fuel','delay','tip','parking','damage','excess','repair','down','other'];
+const CR={over:['مبالغ زائدة سبق سدادها','Overpaid amount'],refund:['مبالغ مستحقة الرد','Refundable amount'],comp:['تعويض معتمد','Approved compensation'],prior:['تسوية مالية سابقة','Prior settlement adjustment'],other:['مبلغ مستحق للمستأجر','Amount due to renter']};
+const NETL={refund:['صافي المبلغ المستحق الرد للمستأجر','Net amount refundable to the renter'],pay:['صافي المبلغ المستحق السداد من المستأجر','Net amount payable by the renter'],even:['تمت التسوية دون وجود مبالغ مالية مستحقة لأي طرف','Settled with no amounts due to either party']};
+const ST={draft:['مسودة','Draft'],review:['بانتظار المراجعة','Awaiting review'],returned:['مرتجعة للتعديل','Returned for changes'],approved:['معتمدة','Approved'],sent:['تم إرسالها للمستأجر','Sent to renter'],await_refund:['في انتظار رد مبلغ التأمين','Awaiting deposit refund'],refunded:['تم رد المبلغ','Refunded'],await_payment:['في انتظار سداد المستأجر','Awaiting renter payment'],paid:['تم السداد','Paid'],closed:['مغلقة','Closed']};
+const LOCKED=['approved','sent','await_refund','refunded','await_payment','paid','closed'];
+const DOWN_CAP=14;
+let SET={logo:'',color:'#FFC800'},ATT={};
+const hasAcc=a=>!!(a&&(a.date||String(a.desc||'').trim()||String(a.damage||'').trim()||a.report||P(a.excess)||P(a.repair)||num(a.dtDays)>0||String(a.notes||'').trim()||(a.files||[]).length));
+
+const OPSR=[['tip','إكرامية المندوب'],['fuel','بنزين (توصيل محافظات)'],['toll','كارتات مطار / طريق'],['trans','مواصلات (عودة بعد التسليم / ذهاب للاستلام)']];
+const blankOps=()=>({ev:{kmOut:[],kmIn:[],fuelOut:[],fuelIn:[],delay:[]},owner:'',ownerPhone:'',comm:'',date:'',revD:'',revP:'',rows:{tip:{d:'',p:''},fuel:{d:'',p:''},toll:{d:'',p:''},trans:{d:'',p:''},wash:{d:'',p:''}},extra:[],notes:''});
+function tipOf(o){if(typeof S!=='undefined'&&S&&o===S.ops)return RND(P((S.tip||{}).amount));const s=o&&o.id&&Store.list.find(x=>x.id===o.id);return s?RND(P((s.tip||{}).amount)):RND(P(o&&o.stTip))}
+function opsCalc(o){o=o||{};const g=x=>RND(P(x)),rows=o.rows||{},tS=tipOf(o);let eD=0,eP=0;const ord=oOrder(o);OPSR.forEach(([k])=>{const r=rows[k]||{};if(k==='tip'){if(tS){eP+=tS;return}eD+=g(r.d);eP+=g(r.p);return}eD+=cxCell(ord,k,'d')||g(r.d);eP+=cxCell(ord,k,'p')||g(r.p)});(o.extra||[]).forEach(x=>{eD+=g(x.d);eP+=g(x.p)});const cx=cxFor(ord);cxOther(ord).forEach(x=>{const a=cxAmt(x);if(x.task==='p')eP+=a;else eD+=a});const rD=g(o.revD),rP=g(o.revP);return{rD,rP,rev:rD+rP,eD,eP,exp:eD+eP,nD:rD-eD,nP:rP-eP,net:rD+rP-eD-eP,tS,cxN:cx.length,any:rD+rP+eD+eP>0}}
+const fmtS=p=>(p<0?'(':'')+fmt(Math.abs(p))+(p<0?')':'');
+function blank(){const t=new Date();return{id:'',status:'draft',created:0,updated:0,lang:'ar',incAcc:false,reviewed:false,
+ info:{order:'',title:'m',renter:'',phone:'',make:'',model:'',plate:'',start:'',end:'',ret:'',issue:iso(t),days:'',rate:'',deposit:''},
+ credits:[],wash:[],fines:[],damage:[],repair:[],parking:[],other:[],disc:[],acc:[],
+ km:{out:'',in:'',days:'',rate:'',perDay:'',pct:'',manual:''},
+ fuel:{out:'',in:'',amount:'',desc:''},
+ delay:{agreed:'',actual:'',unit:'d',units:'',rate:'',manual:''},
+ down:{days:'',rate:'',desc:''},
+ notes:'',inotes:'',transfer:{date:'',method:'',ref:'',receipt:''},log:[],waSum:true,tip:{amount:''},ops:blankOps()}}
+
+function calc(s){
+ const I=s.info,r={lines:[],credits:[],disc:[],err:[],warn:[],req:[],by:{},x:{acc:[]}};
+ if(!String(I.order).trim())r.req.push('رقم الحجز');
+ if(!String(I.renter).trim())r.req.push('اسم العميل');
+ const bm=minsBetween(I.start,I.end),am=minsBetween(I.start,I.ret);
+ if(bm!=null&&bm<0)r.err.push('موعد نهاية الحجز يسبق موعد بداية الإيجار.');
+ if(am!=null&&am<0)r.err.push('موعد الإرجاع الفعلي يسبق موعد بداية الإيجار.');
+ const autoD=days24(bm);r.x.bm=bm;r.x.am=am;r.x.actD=days24(am);
+ const days=String(I.days).trim()!==''?num(I.days):autoD;r.x.autoD=autoD;r.x.days=days;
+ if(String(I.days).trim()!==''&&autoD&&num(I.days)!==autoD)r.warn.push(`عدد أيام الإيجار المُدخل (${fmtN(num(I.days))}) يختلف عن مدة الحجز المحسوبة بنظام 24 ساعة (${autoD}).`);
+ const rateP=P(I.rate),dep=RND(P(I.deposit));
+ const add=(key,amt,dAr,dEn)=>{amt=RND(amt);if(amt>0){r.lines.push({key,ar:K[key][0],en:K[key][1],amt,dAr:dAr||'',dEn:dEn??dAr??''});r.by[key]=(r.by[key]||0)+amt}};
+ s.credits.forEach(c=>{const a=RND(P(c.amount));if(a>0){const t=CR[c.type]||CR.other;r.credits.push({ar:t[0],en:t[1],d:String(c.desc||'').trim(),amt:a})}});
+ s.wash.forEach(x=>add('wash',P(x.amount),String(x.desc||'').trim()));
+ s.fines.forEach(x=>add('fine',P(x.amount),join(x.type,fd(x.date))));
+ // mileage
+ const k=s.km,hasO=String(k.out).trim()!==''&&String(k.in).trim()!=='';let kmA=0;r.x.km={};
+ const kd=String(k.days).trim()!==''?num(k.days):days,kr=String(k.rate).trim()!==''?P(k.rate):rateP,per=String(k.perDay).trim()!==''?num(k.perDay):150,pct=String(k.pct).trim()!==''?num(k.pct):0.5;
+ r.x.km={kd,kr,per,pct};
+ if(hasO){const o=num(k.out),i2=num(k.in);if(i2<o)r.err.push('قراءة العداد عند الاسترداد أقل من قراءة العداد عند التسليم.');else{const allowed=kd*per,actual=i2-o,extra=Math.max(0,actual-allowed),perKm=kr*pct/100;Object.assign(r.x.km,{allowed,actual,extra,perKm,ok:true});kmA=Math.round(extra*perKm);if(extra>0&&!kr)r.warn.push('أدخل سعر الإيجار اليومي لحساب فرق الكيلومترات.')}}
+ const kmMan=String(k.manual).trim()!=='';if(kmMan){kmA=P(k.manual);r.x.km.manual=true}r.x.km.amt=kmA;
+ add('km',kmA,kmMan||!r.x.km.ok?'':`${fmtN(r.x.km.extra)} كم إضافية × ${fmtR(r.x.km.perKm)} ج.م للكيلومتر`,kmMan||!r.x.km.ok?'':`${fmtN(r.x.km.extra)} extra km × EGP ${fmtR(r.x.km.perKm)}/km`);
+ // fuel
+ const f=s.fuel,lv=f.out||f.in?{ar:join(f.out?`عند التسليم ${f.out}`:'',f.in?`عند الاسترداد ${f.in}`:''),en:join(f.out?`at handover ${f.out}`:'',f.in?`at return ${f.in}`:'')}:{ar:'',en:''};
+ add('fuel',P(f.amount),join(lv.ar?'مستوى الوقود: '+lv.ar:'',f.desc),join(lv.en?'Fuel level: '+lv.en:'',f.desc));
+ // delay
+ const dl=s.delay,lm=minsBetween(dl.agreed||I.end,dl.actual||I.ret);let dA=0;
+ if(lm!=null&&lm<0)r.warn.push('موعد الإرجاع الفعلي يسبق موعد نهاية الحجز — لا يوجد تأخير.');
+ const late=lm>0?lm:0;r.x.lm=lm;r.x.lateD=late?days24(late):0;r.x.lateH=late?Math.ceil(late/60):0;
+ const autoU=dl.unit==='d'?r.x.lateD:0,units=String(dl.units).trim()!==''?num(dl.units):autoU;r.x.units=units;r.x.autoU=autoU;
+ const dMan=String(dl.manual).trim()!=='';
+ const HR=15000,HMAX=4,fullD=Math.floor(late/1440),remH=(m=>Math.floor(m/60)+(m%60>30?1:0))(late%1440),xD=remH>HMAX?1:0,hH=xD?0:remH,dD=fullD+xD;
+ const dlAr=join(dD?`${dN(dD)} × ${fmt(rateP)} ج.م`:'',hH?`${hH} ساعة × ${fmt(HR)} ج.م`:''),dlEn=join(dD?`${dD} day${dD>1?'s':''} × EGP ${fmt(rateP)}`:'',hH?`${hH} h × EGP ${fmt(HR)}`:'');
+ r.x.dlT=late?[dD?dN(dD):'',hH?`${hH} ساعة`:''].filter(Boolean).join(' + ')||'لا شيء (في حدود 30 دقيقة)':'';
+ if(!dMan&&dD&&!rateP)r.warn.push('أدخل سعر الإيجار اليومي في الخطوة 1 لحساب التأخير (أكثر من 4 ساعات = يوم كامل).');
+ dA=dMan?P(dl.manual):dD*rateP+hH*HR;r.x.delayAmt=dA;
+ const durAr=late?`تأخير ${durT(late)} بعد نهاية الحجز`:'',durEn=late?`${durT(late,1)} after booking end`:'';
+ add('delay',dA,dMan?durAr:join(durAr,dlAr),dMan?durEn:join(durEn,dlEn));
+ add('tip',P((s.tip||{}).amount));
+ s.parking.forEach(x=>add('parking',P(x.amount),String(x.desc||'').trim()));
+ s.damage.forEach(x=>add('damage',P(x.amount),String(x.desc||'').trim()));
+ // downtime (shared 14-day cap)
+ let used=0;
+ const dt=(dd,rr,label)=>{const want=num(dd);if(!(want>0))return{d:0,a:0};const d=Math.max(0,Math.min(want,DOWN_CAP-used));if(d<want)r.warn.push(`${label}: تم احتساب ${fmtN(d)} يوم من أصل ${fmtN(want)} (الحد الأقصى لأيام التوقف ${DOWN_CAP} يومًا وفق سياسة Innvii).`);used+=d;return{d,a:Math.round(d*P(rr))}};
+ const sd=dt(s.down.days,s.down.rate,'التوقف أثناء الإصلاح');r.x.down=sd;
+ // accidents
+ s.acc.forEach((a,i)=>{const tagA=join(`حادث ${fd(a.date)||(i+1)}`,a.report?`محضر ${a.report}`:''),tagE=join(`Accident ${fd(a.date)||(i+1)}`,a.report?`Report ${a.report}`:'');
+  add('excess',P(a.excess),tagA,tagE);add('repair',P(a.repair),tagA,tagE);
+  const ad=dt(a.dtDays,a.dtRate,`توقف الحادث ${i+1}`);r.x.acc[i]=ad;
+  add('down',ad.a,join(tagA,`${fmtN(ad.d)} يوم × ${fmt(P(a.dtRate))} ج.م`),join(tagE,`${fmtN(ad.d)} days × EGP ${fmt(P(a.dtRate))}`))});
+ s.repair.forEach(x=>add('repair',P(x.amount),String(x.desc||'').trim()));
+ add('down',sd.a,join(`${fmtN(sd.d)} يوم × ${fmt(P(s.down.rate))} ج.م`,s.down.desc),join(`${fmtN(sd.d)} days × EGP ${fmt(P(s.down.rate))}`,s.down.desc));
+ s.other.forEach(x=>add('other',P(x.amount),String(x.desc||'').trim()));
+ s.disc.forEach(x=>{const a=RND(P(x.amount));if(a>0)r.disc.push({d:String(x.desc||'').trim(),amt:a})});
+ r.lines.sort((a,b)=>ORDER.indexOf(a.key)-ORDER.indexOf(b.key));
+ // duplicate checks
+ const seen={};r.lines.forEach(l=>{if(['km','fuel','delay'].includes(l.key))return;const kk=l.key+'|'+l.amt+'|'+l.dAr.trim().toLowerCase();if(seen[kk])r.warn.push(`بند مكرر محتمل: «${l.ar}${l.dAr?' — '+l.dAr:''}» بقيمة ${fmt(l.amt)} ج.م.`);seen[kk]=1});
+ const accRep=s.acc.map(a=>P(a.repair)).filter(Boolean),accEx=s.acc.map(a=>P(a.excess)).filter(Boolean);
+ s.repair.forEach(x=>{if(accRep.includes(P(x.amount)))r.warn.push('قيمة في «تكاليف الإصلاح» تساوي قيمة إصلاح مسجلة في تقرير حادث — تأكد من عدم احتسابها مرتين.')});
+ s.damage.forEach(x=>{const v=P(x.amount);if(accEx.includes(v)||accRep.includes(v))r.warn.push('قيمة في «تلفيات السيارة» تساوي قيمة مسجلة في تقرير حادث — تأكد من عدم احتسابها مرتين.')});
+ if(sd.a>0&&s.acc.some(a=>num(a.dtDays)>0))r.warn.push('يوجد توقف مسجل في بند مستقل وفي تقرير الحادث معًا — تأكد أنهما ليسا نفس الأيام.');
+ r.credTot=r.credits.reduce((t,c)=>t+c.amt,0);r.dep=dep;r.bal=dep+r.credTot;
+ r.gross=r.lines.reduce((t,l)=>t+l.amt,0);r.discTot=r.disc.reduce((t,d)=>t+d.amt,0);
+ if(r.discTot>r.gross)r.err.push(`الخصومات والإعفاءات (${fmt(r.discTot)}) تتجاوز إجمالي الاستقطاعات (${fmt(r.gross)}).`);
+ r.netDed=r.gross-r.discTot;r.net=r.bal-r.netDed;r.state=r.net>0?'refund':r.net<0?'pay':'even';
+ if(!dep)r.warn.push('لم يتم إدخال مبلغ التأمين.');
+ const base=I.ret||I.end;if(base){const due=addWD(base,14);r.x.due=due;if(due&&I.issue&&pd(I.issue)<due)r.warn.push(`تاريخ إصدار التسوية يسبق انقضاء 14 يوم عمل من الاستلام (${fd(iso(due))}) — تأكد من ورود جميع المخالفات قبل الاعتماد.`)}
+ return r}
+
+function accBlocks(s,lang,T,r){
+ const en=lang==='en';
+ return s.acc.map((a,i)=>{if(!hasAcc(a))return'';const it=[];const kv=(l,v)=>{if(v)it.push(`<div class="sh-kv" data-b><span class="k">${l}</span><span class="v">${v}</span></div>`)};
+  const ml=v=>esc(String(v||'').trim()).replace(/\n/g,'<br>');
+  kv(T('تاريخ الحادث','Accident date'),fd(a.date)?`<span dir="ltr">${fd(a.date)}</span>`:'');
+  kv(T('رقم محضر الحادث','Police report No.'),esc(a.report));
+  kv(T('وصف الحادث','Accident description'),ml(a.desc));
+  kv(T('وصف التلفيات','Damage description'),ml(a.damage));
+  if(P(a.excess))kv(T('قيمة تحملات الحادث','Accident excess'),`<span dir="ltr">EGP ${fmt(P(a.excess))}</span>`);
+  if(P(a.repair))kv(T('قيمة الإصلاح المستحقة','Repair amount due'),`<span dir="ltr">EGP ${fmt(P(a.repair))}</span>`);
+  const ad=r.x.acc[i]||{d:0,a:0};
+  if(ad.d>0)kv(T('أيام توقف السيارة','Downtime days'),fmtN(ad.d));
+  if(ad.a>0)kv(T('تكلفة توقف السيارة','Downtime cost'),`<span dir="ltr">EGP ${fmt(ad.a)}</span>`);
+  kv(T('ملاحظات','Notes'),ml(a.notes));
+  const fl=(a.files||[]).map(id=>ATT[id]).filter(Boolean);
+  const ph=fl.filter(x=>/^data:image\//.test(x.data||''));const dc=fl.filter(x=>!/^data:image\//.test(x.data||''));
+  if(dc.length)kv(T('مستندات مرفقة','Attached documents'),dc.map(x=>esc(x.name)).join('، '));
+  const phH=ph.length?`<div class="sh-ph" data-b>${ph.map(x=>`<img src="${x.data}" alt="">`).join('')}</div>`:'';
+  return `<div class="sh-acc"><h3 data-b>${T('حادث','Accident')} ${i+1}</h3>${it.join('')}${phH}</div>`}).join('')}
+
+const OWN={wash:'full',fine:'full',fuel:'full',damage:'full',excess:'full',repair:'full',down:'full',km:'comm',delay:'comm',tip:'none',other:'none',parking:'none'};
+const OWNL={full:'كامل القيمة',comm:'بعد خصم عمولة Innvii',none:'لا يخص المالك',cx:'يُخصم من مستحق المالك'};
+function ownerInfo(s,o){o=o||s.ops||{};const I=s.info||{};const c=String(o.comm??'').trim()!==''?o.comm:(I.comm??'');return{name:String(o.owner||I.owner||'').trim(),phone:String(o.ownerPhone||'').trim(),comm:String(c??'').trim()}}
+function ownerCalc(s,r,o){r=r||calc(s);const oi=ownerInfo(s,o),has=oi.comm!=='',pct=has?Math.min(100,Math.max(0,num(oi.comm))):null;const rows=[];let tot=0,comm=0,pend=0;
+ for(const l of r.lines){const m=OWN[l.key]||'none';let v=0;if(m==='full')v=l.amt;else if(m==='comm'){if(has){v=RND(l.amt*(100-pct)/100);comm+=l.amt-v}else pend+=l.amt}rows.push({key:l.key,ar:l.ar,d:l.dAr,amt:l.amt,m,v});tot+=v}
+ const kept=r.lines.reduce((t,l)=>t+l.amt,0)-tot;let cx=0;for(const e of cxFor((s.info||{}).order,'owner')){const a=cxAmt(e);if(!a)continue;cx+=a;rows.push({key:'cx',ar:'خصم: '+(CXC.owner[e.cat]||'مصروف')+' (دفعه المندوب)',d:e.desc||'',amt:a,m:'cx',v:-a});tot-=a}return{pct,has,rows,tot,comm,kept,pend,cx,name:oi.name,phone:oi.phone}}
+function reportHTML(s,lang,opt={}){
+ const r=calc(s),I=s.info,en=lang==='en',both=lang==='both';
+ const T=(a,e)=>en?e:both?`${a}<span class="en">${e}</span>`:a;
+ const amt=v=>`<span dir="ltr">${fmt(v)}</span>`;
+ const row=(l,d,a,cls,k)=>`<div class="sh-row ${cls||''}" data-b${k?` data-k="${k}"`:''}><div class="l">${l}${d?`<div class="d">${d}</div>`:''}</div><div class="a">${a}</div></div>`;
+ const sec=(t,rows,cur=true)=>`<div class="sh-sec"><div class="sh-h" data-b><span>${t}</span>${cur?'<span>EGP</span>':''}</div>${rows}</div>`;
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
+ const acc=opt.mode==='acc';
+ const title=acc?T('تقرير الحادث والتلفيات','Accident & Damage Report'):(en?'Innvii | Final Settlement Statement':'Innvii | بيان التسوية المالية النهائية');
+ const sub=acc?'':(en?'':'Final Settlement Statement');
+ const draft=LOCKED.includes(s.status)||acc?'':`<span class="sh-draft">${en?'Draft — not approved':both?'مسودة — غير معتمدة · Draft':'مسودة — غير معتمدة'}</span>`;
+ const period=I.start&&I.end?(en?`<span dir="ltr">${fdt(I.start)} – ${fdt(I.end)}</span>`:`من <span dir="ltr">${fdt(I.start)}</span> إلى <span dir="ltr">${fdt(I.end)}</span>`):'';
+ const car=esc([I.make,I.model].map(x=>String(x||'').trim()).filter(Boolean).join(' '));
+ const meta=[[T('تاريخ التسوية','Settlement date'),fd(I.issue)?`<span dir="ltr">${fd(I.issue)}</span>`:''],[T('رقم الحجز','Booking No.'),esc(String(I.order||'').trim())],[T('اسم المستأجر','Renter name'),esc(String(I.renter||'').trim())],[T('السيارة','Vehicle'),car],[T('رقم اللوحة','Plate No.'),esc(String(I.plate||'').trim())],[T('مدة الإيجار','Rental period'),acc?'':period],[T('موعد الإرجاع الفعلي','Actual return time'),!acc&&fd(I.ret)?`<span dir="ltr">${fdt(I.ret)}</span>`:'']].filter(m=>m[1]);
+ let h=`<div class="sheet${en?' ltr':''}" dir="${en?'ltr':'rtl'}"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}${draft}</div></div>`;
+ h+=`<div class="sh-meta" data-b>${meta.map(m=>`<div><span class="k">${m[0]}</span><span class="v">${m[1]}</span></div>`).join('')}</div>`;
+ if(acc){h+=accBlocks(s,lang,T,r)}else{
+  if(r.dep>0||r.gross>0){const kf=[[T('مبلغ التأمين المدفوع','Deposit paid'),r.dep],[T('إجمالي الخصومات','Total deductions'),r.netDed],[r.net>=0?T('المبلغ المتبقي','Remaining amount'):T('المستحق على المستأجر','Due from renter'),Math.abs(r.net)]].filter(x=>x[1]>0);
+   if(kf.length>1)h+=`<div class="sh-kf" data-b>${kf.map((x,i)=>`<div class="${i===kf.length-1?'on':''}"><span class="k">${x[0]}</span><span class="v" dir="ltr">EGP ${fmt(x[1])}</span></div>`).join('')}</div>`}
+  if(r.lines.length){const rows=r.lines.map(l=>row(T(l.ar,l.en),esc(en?l.dEn:l.dAr),amt(l.amt),'',l.key));
+   rows.push(row(T('إجمالي الاستقطاعات','Total deductions'),'',amt(r.gross),'tot'));
+   if(r.disc.length){r.disc.forEach(d=>rows.push(row(T('خصم / إعفاء معتمد','Approved discount / waiver'),esc(d.d),`<span dir="ltr">(${fmt(d.amt)})</span>`,'disc','disc')));rows.push(row(T('صافي الاستقطاعات','Net deductions'),'',amt(r.netDed),'tot'))}
+   h+=sec(T('الاستقطاعات','Deductions'),rows.join(''))}
+  else if(r.disc.length){h+=sec(T('الخصومات والإعفاءات','Discounts & waivers'),r.disc.map(d=>row(T('خصم / إعفاء معتمد','Approved discount / waiver'),esc(d.d),`<span dir="ltr">(${fmt(d.amt)})</span>`,'disc','disc')).join(''))}
+  else if(!r.credits.length)h+=`<div class="sh-none" data-b>${T('لا توجد أي استقطاعات مالية','No deductions apply')}</div>`;
+  const sm=[];if(r.dep>0)sm.push(row(T('مبلغ التأمين المدفوع','Security deposit paid'),'',amt(r.dep),'','dep'));
+  r.credits.forEach(c=>sm.push(row(T(c.ar,c.en),esc(c.d),amt(c.amt),'','cr')));
+  if(r.credits.length&&r.dep>0)sm.push(row(T('إجمالي رصيد المستأجر','Total renter balance'),'',amt(r.bal),'','sumbal'));
+  if(r.netDed>0)sm.push(row(T(r.disc.length?'يُخصم: صافي الاستقطاعات':'يُخصم: إجمالي الاستقطاعات',r.disc.length?'Less: net deductions':'Less: total deductions'),'',`<span dir="ltr">(${fmt(r.netDed)})</span>`,'disc','sumded'));
+  if(r.net!==0)sm.push(row(r.net>=0?T('المبلغ المتبقي بعد الخصومات','Remaining amount after deductions'):T('الاستقطاعات التي تتجاوز رصيد المستأجر','Deductions exceeding renter balance'),'',amt(Math.abs(r.net)),'tot','sumnet'));
+  if(sm.length>1)h+=sec(T('ملخص التسوية','Settlement summary'),sm.join(''));
+  const nl=NETL[r.state],tr=s.transfer||{},done=(tr.date||tr.receipt)&&LOCKED.includes(s.status)&&((r.state==='refund')||(r.state==='pay'&&['paid','closed'].includes(s.status)));
+  const doneL=done?(r.state==='refund'?T(`تم تحويل المبلغ${tr.date?' بتاريخ '+fd(tr.date):''}`,`Transferred${tr.date?' on '+fd(tr.date):''}`):T(`تم استلام السداد بتاريخ ${fd(tr.date)}`,`Payment received on ${fd(tr.date)}`)):'';
+  h+=`<div class="sh-net" data-b><div class="nl">${T(nl[0],nl[1])}${doneL?`<div class="dn">${doneL}</div>`:''}</div>${r.state==='even'?'':`<div class="v"><span dir="ltr">EGP ${fmt(Math.abs(r.net))}</span></div>`}</div>`;
+  if(done){const rc=ATT[tr.receipt],kv=[];const add2=(l,v)=>{if(v)kv.push(`<div class="sh-kv" data-b><span class="k">${l}</span><span class="v">${v}</span></div>`)};
+   add2(r.state==='refund'?T('المبلغ المحوّل للمستأجر','Amount transferred to renter'):T('المبلغ المسدد من المستأجر','Amount paid by renter'),`<span dir="ltr">EGP ${fmt(Math.abs(r.net))}</span>`);
+   add2(T('تاريخ التحويل','Transfer date'),tr.date?`<span dir="ltr">${fd(tr.date)}</span>`:'');add2(T('طريقة التحويل','Transfer method'),esc(String(tr.method||'').trim()));add2(T('الرقم المرجعي للعملية','Transaction reference'),tr.ref?`<span dir="ltr">${esc(String(tr.ref).trim())}</span>`:'');
+   if(rc&&!/^data:image\//.test(rc.data||''))add2(T('إيصال التحويل','Transfer receipt'),esc(rc.name));
+   const img=rc&&/^data:image\//.test(rc.data||'')?`<div class="sh-rc" data-b><span class="k">${T('إيصال التحويل البنكي','Bank transfer receipt')}</span><img src="${rc.data}" alt=""></div>`:'';
+   h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('بيانات التحويل','Transfer details')}</span></div>${kv.join('')}${img}</div>`}
+  if(String(s.notes||'').trim())h+=sec(T('ملاحظات','Notes'),`<div class="sh-notes" data-b>${esc(String(s.notes).trim())}</div>`,false);
+  {const fd2=s.fines.map((f,i)=>({f,i,fl:(f.files||[]).map(id=>ATT[id]).filter(Boolean)})).filter(x=>x.fl.length&&P(x.f.amount)>0);
+   if(fd2.length)h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('مستندات المخالفات المرورية','Traffic violation documents')}</span></div>${fd2.map(x=>{const ph=x.fl.filter(a=>/^data:image\//.test(a.data||'')),dc=x.fl.filter(a=>!/^data:image\//.test(a.data||''));
+    return`<div class="sh-acc"><h3 data-b>${T('مخالفة مرورية','Traffic violation')}${[x.f.type,fd(x.f.date)].filter(Boolean).length?' — '+esc([x.f.type,fd(x.f.date)].filter(Boolean).join(' — ')):''} <span dir="ltr" style="font-weight:500">(EGP ${fmt(RND(P(x.f.amount)))})</span></h3>${ph.length?`<div class="sh-ph" data-b style="grid-template-columns:repeat(${Math.min(ph.length,2)},1fr)">${ph.map(a=>`<img src="${a.data}" alt="" style="height:auto;max-height:420px;object-fit:contain;background:#fafafa">`).join('')}</div>`:''}${dc.length?`<div class="sh-kv" data-b><span class="k">${T('مستند مرفق','Attached document')}</span><span class="v">${dc.map(a=>esc(a.name)).join('، ')}</span></div>`:''}</div>`}).join('')}</div>`}
+  if(opt.withAcc&&s.acc.some(hasAcc))h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('ملحق: تقرير الحادث والتلفيات','Annex: Accident & damage report')}</span></div>${accBlocks(s,lang,T,r)}</div>`}
+ h+=`<div class="sh-ft" data-b><span dir="ltr">innvii-rent.com</span><span>${String(I.order||'').trim()?T('رقم الحجز','Booking No.').replace(/<span class="en">/,' · <span class="en">')+' '+`<span dir="ltr">${esc(String(I.order).trim())}</span>`:''}</span></div></div>`;
+ return h}
+
+function waText(s,lang,withSum){
+ const r=calc(s),I=s.info,tr=s.transfer||{};
+ const refunded=r.state==='refund'&&!!(tr.receipt||tr.date);
+ const paid=r.state==='pay'&&tr.date&&['paid','closed'].includes(s.status);
+ const ar=()=>{const L=[`${I.title==='f'?'الأستاذة/':'الأستاذ/'} ${String(I.renter||'').trim()}`,'','تحية طيبة من فريق Innvii.','',`مرفق لحضرتك بيان التسوية المالية النهائية الخاصة بالحجز رقم ${String(I.order||'').trim()||'—'}، موضحًا به تفاصيل المبالغ والاستقطاعات وصافي التسوية.`];
+  if(withSum){const x=[];if(r.dep)x.push(`مبلغ التأمين: ${fmt(r.dep)} EGP`);r.credits.forEach(c=>x.push(`${c.ar}${c.d?' ('+c.d+')':''}: ${fmt(c.amt)} EGP`));r.lines.forEach(l=>x.push(`${l.ar}${l.dAr&&!['km','delay','down'].includes(l.key)?' ('+l.dAr+')':''}: ${fmt(l.amt)} EGP`));
+   if(r.lines.length)x.push(`إجمالي الاستقطاعات: ${fmt(r.gross)} EGP`);r.disc.forEach(d=>x.push(`خصم / إعفاء${d.d?' ('+d.d+')':''}: -${fmt(d.amt)} EGP`));if(r.disc.length)x.push(`صافي الاستقطاعات: ${fmt(r.netDed)} EGP`);if(r.dep&&r.netDed&&r.net>0)x.push(`المبلغ المتبقي بعد الخصومات: ${fmt(r.net)} EGP`);
+   if(!r.lines.length&&!r.disc.length&&!r.credits.length)x.push('لا توجد أي استقطاعات مالية.');L.push('',...x)}
+  L.push('');
+  if(r.state==='refund'){L.push(`*المبلغ المتبقي المستحق الرد لحضرتك بعد الخصومات: ${fmt(r.net)} EGP*`);L.push(refunded?`تم تحويل المبلغ لحضرتك${tr.date?' بتاريخ '+fd(tr.date):''}${tr.method?' عبر '+tr.method:''}${tr.ref?' — الرقم المرجعي: '+tr.ref:''}، ومرفق إيصال التحويل ضمن بيان التسوية.`:'')}
+  else if(r.state==='pay'){L.push(`*صافي المبلغ المستحق السداد من حضرتك: ${fmt(-r.net)} EGP*`);L.push(paid?`تم استلام السداد بتاريخ ${fd(tr.date)}${tr.ref?' — الرقم المرجعي: '+tr.ref:''}، شكرًا لحضرتك.`:'برجاء التواصل معنا لإتمام السداد.')}
+  else L.push('*تمت التسوية دون وجود مبالغ مالية مستحقة لأي طرف.*');
+  L.push('','يسعدنا تقييمك لتجربتك مع Innvii ⭐'+(SET.rateUrl?':\n'+SET.rateUrl:'، برجاء الرد على هذه الرسالة بتقييم من 1 إلى 5.'),'','شكرًا لاختيارك Innvii.','innvii-rent.com');return L.join('\n')};
+ const enT=()=>{const L=[`Dear ${I.title==='f'?'Ms.':'Mr.'} ${String(I.renter||'').trim()},`,'','Greetings from the Innvii team.','',`Please find attached the Final Settlement Statement for booking No. ${String(I.order||'').trim()||'—'}, detailing the amounts, deductions and net settlement.`];
+  if(withSum){const x=[];if(r.dep)x.push(`Security deposit: EGP ${fmt(r.dep)}`);r.credits.forEach(c=>x.push(`${c.en}${c.d?' ('+c.d+')':''}: EGP ${fmt(c.amt)}`));r.lines.forEach(l=>x.push(`${l.en}${l.dEn&&!['km','delay','down'].includes(l.key)?' ('+l.dEn+')':''}: EGP ${fmt(l.amt)}`));
+   if(r.lines.length)x.push(`Total deductions: EGP ${fmt(r.gross)}`);r.disc.forEach(d=>x.push(`Discount / waiver${d.d?' ('+d.d+')':''}: -EGP ${fmt(d.amt)}`));if(r.disc.length)x.push(`Net deductions: EGP ${fmt(r.netDed)}`);if(r.dep&&r.netDed&&r.net>0)x.push(`Remaining after deductions: EGP ${fmt(r.net)}`);
+   if(!r.lines.length&&!r.disc.length&&!r.credits.length)x.push('No deductions apply.');L.push('',...x)}
+  L.push('');
+  if(r.state==='refund'){L.push(`*Remaining amount refundable to you after deductions: EGP ${fmt(r.net)}*`);L.push(refunded?`The amount has been transferred to you${tr.date?' on '+fd(tr.date):''}${tr.method?' via '+tr.method:''}${tr.ref?' — reference: '+tr.ref:''}; the transfer receipt is included in the statement.`:'We will notify you as soon as the transfer is made.')}
+  else if(r.state==='pay'){L.push(`*Net amount payable by you: EGP ${fmt(-r.net)}*`);L.push(paid?`Your payment was received on ${fd(tr.date)}${tr.ref?' — reference: '+tr.ref:''}. Thank you.`:'Kindly contact us to complete the payment.')}
+  else L.push('*Settled with no amounts due to either party.*');
+  L.push('','We would love to hear about your experience with Innvii ⭐'+(SET.rateUrl?':\n'+SET.rateUrl:' — please reply to this message with a rating from 1 to 5.'),'','Thank you for choosing Innvii.','innvii-rent.com');return L.join('\n')};
+ return lang==='en'?enT():lang==='both'?ar()+'\n\n— — —\n\n'+enT():ar()}
+/*CALC-END*/
+
+/* ================= App ================= */
+const $=q=>document.querySelector(q);
+const use=n=>{try{return window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const lsGet=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const STEPS=['بيانات المستأجر والحجز','البنود والمبالغ','المراجعة والاعتماد','التصدير والإرسال'];
+const TPL={credits:{type:'over',desc:'',amount:''},wash:{desc:'',amount:''},fines:{date:'',type:'',amount:'',notes:'',files:[]},damage:{desc:'',amount:''},repair:{desc:'',amount:''},parking:{desc:'',amount:''},other:{desc:'',amount:''},disc:{desc:'',amount:''},acc:{date:'',desc:'',damage:'',report:'',excess:'',repair:'',dtDays:'',dtRate:'',notes:'',files:[]}};
+const FUEL=[['','—'],['0/8','0/8 (فارغ)'],['1/8','1/8'],['2/8','2/8 (ربع)'],['3/8','3/8'],['4/8','4/8 (نصف)'],['5/8','5/8'],['6/8','6/8 (ثلاثة أرباع)'],['7/8','7/8'],['8/8','8/8 (ممتلئ)']];
+let S=blank(),view='editor',step=1,dirty=false,PEND=new Set(),DELQ=new Set(),waEdited=false,DL=null;
+
+/* ---------- Firebase (shared database for the standalone file) ---------- */
+const ROLE={admin:'المسؤول',reviewer:'مراجع',accountant:'محاسب',courier:'مندوب'};
+const FB={auth:null,user:null,roles:null,db:null};
+const FB_EMBED={apiKey:'AIzaSyD-_2d6DjFOXYV2z0d7otKNeQT4k6RaG60',authDomain:'innvii-settlements.firebaseapp.com',projectId:'innvii-settlements',storageBucket:'innvii-settlements.firebasestorage.app',messagingSenderId:'773430303571',appId:'1:773430303571:web:8005c23c23c2ad08949fa6'};
+const fbCfg=()=>lsGet('innvii_fb')||FB_EMBED;
+function parseCfg(t){const o={};for(const k of ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId']){const m=new RegExp(k+'\\s*["\']?\\s*:\\s*["\']([^"\']+)["\']').exec(t||'');if(m)o[k]=m[1].trim()}return o.apiKey&&o.projectId&&o.appId?o:null}
+const loadJS=src=>new Promise((res,rej)=>{const x=document.createElement('script');x.src=src;x.onload=res;x.onerror=rej;document.head.appendChild(x)});
+async function loadFB(){if(window.firebase&&firebase.firestore&&firebase.auth)return;const v='10.14.1';for(const b of [`https://cdn.jsdelivr.net/npm/firebase@${v}/`,`https://www.gstatic.com/firebasejs/${v}/`]){try{if(!window.firebase)await loadJS(b+'firebase-app-compat.js');if(!firebase.auth)await loadJS(b+'firebase-auth-compat.js');if(!firebase.firestore)await loadJS(b+'firebase-firestore-compat.js');if(firebase.auth&&firebase.firestore)return}catch(e){}}throw new Error('fbload')}
+const authErr=x=>{const c=(x&&x.code)||'';return /invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c)?'البريد الإلكتروني أو كلمة المرور غير صحيحة.':/too-many-requests/.test(c)?'محاولات كثيرة — انتظر قليلًا ثم أعد المحاولة.':/network/.test(c)?'لا يوجد اتصال بالإنترنت.':/operation-not-allowed/.test(c)?'تسجيل الدخول بالبريد غير مفعّل في Firebase (Authentication ← Sign-in method ← Email/Password).':/email-already-in-use/.test(c)?'هذا البريد له حساب بالفعل.':/weak-password/.test(c)?'كلمة المرور ضعيفة — 6 أحرف على الأقل.':'خطأ: '+c}
+const LGIMG='assets/login.jpg';
+function fbScreen(html){document.querySelector('.nav').style.display='none';document.querySelector('header.top').style.display='none';document.body.style.background='#151b27';
+ if(!document.getElementById('lgcss')){const st=document.createElement('style');st.id='lgcss';st.textContent=`.lgw{position:fixed;inset:0;overflow:auto;background:#151b27;z-index:5}.lgph{position:absolute;top:0;right:0;width:46%;height:100%;background:url(${LGIMG}) center/cover no-repeat;-webkit-mask-image:linear-gradient(to left,#000 55%,transparent);mask-image:linear-gradient(to left,#000 55%,transparent)}.lgc1,.lgc2{position:absolute;pointer-events:none}.lgc1{top:0;left:0;width:26vw;max-width:400px;height:22vh}.lgc2{bottom:0;right:0;width:46vw;max-width:760px;height:20vh}.lgin{position:relative;width:min(600px,92vw);margin:7vh auto 5vh 7vw;text-align:center}.lglogo{font:italic 800 clamp(56px,8vw,96px)/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;letter-spacing:-1px;direction:ltr}.lglogo b{color:var(--y);font-weight:800}.lgsub{display:flex;align-items:center;justify-content:center;gap:24px;color:#fff;font-size:clamp(20px,2.4vw,30px);font-weight:600;margin:10px 0 34px}.lgsub i{display:block;width:80px;height:3px;background:var(--y);border-radius:2px}.lgcard{background:#fff;border-radius:30px;border-top:12px solid var(--y);padding:34px 40px 36px;box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:right}.lgcard h2{display:flex;align-items:center;justify-content:center;gap:10px;font-size:30px;margin:0 0 8px}.lgcard .lgt{text-align:center;color:#555;font-size:16px;margin:0 0 26px}.lgf{position:relative;margin-bottom:18px}.lgf input{width:100%;box-sizing:border-box;height:62px;border:1.5px solid #d6d6d6;border-radius:18px;padding:0 58px 0 54px;font-size:17px;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.06);direction:rtl;text-align:right}.lgf input:focus{outline:none;border-color:var(--y);box-shadow:0 0 0 3px rgba(255,200,0,.25)}.lgf .ic{position:absolute;right:18px;top:50%;transform:translateY(-50%);display:flex}.lgf .eye{position:absolute;left:14px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;cursor:pointer;display:flex}.lgbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;flex-wrap:wrap}.lgbtn{flex:0 1 320px;height:62px;border:0;border-radius:20px;background:linear-gradient(180deg,#ffd21f,#f5bf00);font-size:22px;font-weight:700;color:#111;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;box-shadow:0 8px 18px rgba(245,191,0,.35)}.lgbtn:hover{filter:brightness(1.04)}.lglink{background:none;border:0;font-size:17px;color:#111;text-decoration:underline;text-underline-offset:6px;cursor:pointer;padding:6px}.lgbox h2{margin-top:0}@media(max-width:860px){.lgsub{gap:12px;white-space:nowrap}.lgsub i{width:36px}.lgph{width:100%;opacity:.28;-webkit-mask-image:none;mask-image:none}.lgin{margin:5vh auto}.lgcard{padding:26px 22px 28px}.lgc2{width:80vw}}`;document.head.appendChild(st)}
+ const c1='<svg class="lgc1" viewBox="0 0 520 300" preserveAspectRatio="none"><path d="M0 0H520C380 30 160 90 0 230Z" style="fill:var(--y)"/><path d="M0 230C160 90 380 30 520 0" fill="none" stroke="#151b27" stroke-width="14" opacity=".55"/></svg>',c2='<svg class="lgc2" viewBox="0 0 820 260" preserveAspectRatio="none"><path d="M820 260H0C300 250 600 170 820 40Z" style="fill:var(--y)"/><path d="M0 260C300 250 600 170 820 40" fill="none" stroke="#151b27" stroke-width="16" opacity=".5"/></svg>';
+ $('#view').innerHTML=`<div class="lgw"><div class="lgph"></div>${c1}${c2}<div class="lgin"><div class="lglogo">Inn<b>v</b>ii</div><div class="lgsub"><i></i><span>نظام التسويات المالية</span><i></i></div><div class="lgcard${html.indexOf('id="lf"')<0?' lgbox':''}">${html}</div></div></div>`}
+function loginScreen(){return new Promise(res=>{fbScreen(`<h2>تسجيل الدخول <svg viewBox="0 0 24 24" width="34" height="34"><circle cx="12" cy="8" r="4.2" fill="none" stroke="#111" stroke-width="1.8"/><path d="M3.5 21c.8-4.3 4.3-7 8.5-7s7.7 2.7 8.5 7z" fill="#FFC800"/></svg></h2><p class="lgt">نظام التسويات – قاعدة البيانات المشتركة لفريق Innvii</p><form id="lf"><div class="lgf"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#333" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span><input id="le" type="email" autocomplete="username" placeholder="البريد الإلكتروني" aria-label="البريد الإلكتروني" required></div><div class="lgf"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#333" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.3" fill="#333"/></svg></span><input id="lp" type="password" autocomplete="current-password" placeholder="كلمة المرور" aria-label="كلمة المرور" required><button type="button" class="eye" id="leye" aria-label="إظهار كلمة المرور"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#333" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg></button></div><div id="lerr"></div><div class="lgbar"><button class="lgbtn" type="submit"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#111" stroke-width="2"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h11M10 8l4 4-4 4"/></svg> دخول</button><button class="lglink" type="button" id="lfg">نسيت كلمة المرور؟</button></div></form>`);
+ $('#leye').onclick=()=>{const i=$('#lp');i.type=i.type==='password'?'text':'password'};
+ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').innerHTML='';try{const c=await FB.auth.signInWithEmailAndPassword($('#le').value.trim(),$('#lp').value);res(c.user)}catch(x){$('#lerr').innerHTML=`<div class="msg e">${esc(authErr(x))}</div>`}};
+ $('#lfg').onclick=async()=>{const em=$('#le').value.trim();if(!em){$('#lerr').innerHTML='<div class="msg w">اكتب بريدك الإلكتروني أولًا.</div>';return}try{await FB.auth.sendPasswordResetEmail(em);$('#lerr').innerHTML='<div class="msg o">تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.</div>'}catch(x){$('#lerr').innerHTML=`<div class="msg e">${esc(authErr(x))}</div>`}};
+ })}
+async function fbInit(st){
+ try{await loadFB()}catch(e){fbScreen(`<h2>تعذر الاتصال بقاعدة البيانات</h2><p>تأكد من اتصال الجهاز بالإنترنت ثم أعد المحاولة.</p><div class="bar"><button class="btn p" onclick="location.reload()">إعادة المحاولة</button></div>`);await new Promise(()=>{})}
+ if(!firebase.apps.length)firebase.initializeApp(fbCfg());FB.auth=firebase.auth();FB.db=firebase.firestore();
+ let u=await new Promise(res=>{const un=FB.auth.onAuthStateChanged(x=>{un();res(x)})});if(!u)u=await loginScreen();
+ FB.user=u;const email=String(u.email||'').toLowerCase();
+ let roles=null,denied=false;try{const d=await FB.db.doc('config/roles').get();roles=d.exists?d.data():null}catch(e){denied=!!(e&&e.code==='permission-denied')}
+ if(!roles&&!denied){fbScreen(`<h2>أول تشغيل</h2><p>لا توجد إعدادات صلاحيات بعد. إذا كان <b dir="ltr">${esc(email)}</b> هو حساب المسؤول المكتوب في قواعد الحماية، اضغط «تفعيل».</p><div id="ferr"></div><div class="bar"><button class="btn p" id="fact">تفعيل كمسؤول</button><button class="btn g" data-act="logout">خروج</button></div>`);
+  await new Promise(res=>{$('#fact').onclick=async()=>{try{roles={admin:email,emails:{}};await FB.db.doc('config/roles').set(roles);res()}catch(e){$('#ferr').innerHTML='<div class="msg e">هذا الحساب ليس حساب المسؤول المكتوب في قواعد الحماية (Rules).</div>'}}})}
+ FB.roles=roles||{emails:{}};const role=(roles&&roles.admin===email)?'admin':((roles&&roles.emails)||{})[email];
+ if(!ROLE[role]){fbScreen(`<h2>الحساب غير مفعّل</h2><p>الحساب <b dir="ltr">${esc(email)}</b> لم تُحدَّد له صلاحية بعد. اطلب من المسؤول إضافته من «الإعدادات ← المستخدمون والصلاحيات».</p><div class="bar"><button class="btn g" data-act="logout">خروج</button></div>`);await new Promise(()=>{})}
+ document.querySelector('.nav').style.display='';$('#nOut').style.display='';document.body.style.background='';document.querySelector('header.top').style.display='';
+ st.role=role;st.uid=email;st.mode='firebase';st.canApprove=role==='admin'||role==='reviewer';st.db=FB.db}
+function regBadge(){const b=$('#nReg');if(!b)return;const n=Store.list.filter(x=>Store.canApprove?x.status==='review':x.status==='returned').length;b.textContent='سجل التسويات'+(n?` (${n} ${Store.canApprove?'بانتظار المراجعة':'مرتجعة'})`:'');const pn=Store.role!=='courier'&&Store.cexp&&Store.cexp.length?cxPending().length:0;if(pn)b.textContent+=` · ${pn} جديد من المناديب`}
+const RULES=adm=>`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function em() { return request.auth.token.email.lower(); }
+    function isAdmin() { return signedIn() && em() == '${adm}'; }
+    function rolesDoc() { return get(/databases/$(database)/documents/config/roles).data; }
+    function role() { return isAdmin() ? 'admin' : ((exists(/databases/$(database)/documents/config/roles) && em() in rolesDoc().emails) ? rolesDoc().emails[em()] : 'none'); }
+    function staff() { return signedIn() && role() in ['admin', 'reviewer', 'accountant']; }
+    function anyMember() { return signedIn() && role() in ['admin', 'reviewer', 'accountant', 'courier']; }
+    function reviewer() { return signedIn() && role() in ['admin', 'reviewer']; }
+    function courier() { return signedIn() && role() == 'courier'; }
+    function locked(st) { return st in ['approved', 'sent', 'await_refund', 'refunded', 'await_payment', 'paid', 'closed']; }
+    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if isAdmin(); }
+    match /config/settings { allow read: if anyMember(); allow write: if isAdmin(); }
+    match /jobs/{id} { allow read, write: if anyMember(); }
+    match /attachments/{id} { allow read, write: if staff(); }
+    match /ops/{id} { allow read, write: if staff(); }
+    match /cexp/{id} {
+      allow read: if staff() || (courier() && resource.data.by == em());
+      allow create: if (staff() || (courier() && request.resource.data.by == em())) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;
+      allow update: if staff();
+      allow delete: if staff() || (courier() && resource.data.by == em() && !('editedBy' in resource.data) && request.time.toMillis() < resource.data.at + 86400000);
+    }
+    match /cimg/{id} {
+      allow read: if staff() || (courier() && resource.data.by == em());
+      allow create: if staff() || (courier() && request.resource.data.by == em());
+      allow delete: if staff() || (courier() && resource.data.by == em() && request.time.toMillis() < resource.data.at + 86400000);
+    }
+    match /custody/{id} {
+      allow read: if staff() || (courier() && resource.data.courier == em());
+      allow write: if staff();
+    }
+    match /settlements/{id} {
+      allow read: if staff();
+      allow create: if staff() && (reviewer() || !locked(request.resource.data.status));
+      allow delete: if reviewer();
+      allow update: if staff() && (reviewer()
+        || (!locked(resource.data.status) && !locked(request.resource.data.status))
+        || (locked(resource.data.status) && locked(request.resource.data.status)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'transfer', 'log', 'updated', 'waSum', 'lang', 'incAcc'])));
+    }
+  }
+}`;
+function fbCard(){if(window.claude)return'';const c=fbCfg();
+ if(!c)return`<div class="card"><h2>قاعدة البيانات المشتركة (Firebase)</h2><p class="hint">لربط أجهزة المحاسب والمراجع بنفس التسويات. اتبع خطوات الإعداد ثم الصق إعدادات مشروع Firebase هنا.</p>
+ <div class="fs one"><div class="f"><label for="fbAdm">بريد المسؤول (حسابك)</label><input id="fbAdm" type="email" dir="ltr" placeholder="name@example.com"></div></div><div class="bar"><button class="btn g" data-act="fbrules">نسخ قواعد الحماية (Rules)</button></div>
+ <div class="fs one"><div class="f"><label for="fbTxt">إعدادات المشروع (firebaseConfig)</label><textarea id="fbTxt" dir="ltr" style="min-height:150px;font-size:13px" placeholder="const firebaseConfig = { apiKey: ... };"></textarea></div></div><div class="bar"><button class="btn y" data-act="fbsave">ربط هذا الجهاز</button></div></div>`;
+ const em=Store.uid||'',rl=Store.role;let users='';
+ if(rl==='admin'){const E=Object.entries((FB.roles&&FB.roles.emails)||{});users=`<h3 style="margin-top:18px">المستخدمون والصلاحيات</h3><table class="t stack"><thead><tr><th>البريد</th><th>الصلاحية</th><th></th></tr></thead><tbody><tr><td dir="ltr">${esc(FB.roles.admin)}</td><td>${ROLE.admin}</td><td></td></tr>${E.map(([e,r])=>`<tr><td><span dir="ltr">${esc(e)}</span>${((FB.roles.names||{})[e])?` <span class="hint">${esc(FB.roles.names[e])}</span>`:''}</td><td>${esc(ROLE[r]||r)}</td><td><div class="bar" style="margin:0;flex-wrap:nowrap"><button class="btn sm g" data-act="uedit" data-e="${esc(e)}">تعديل</button><button class="btn sm r" data-act="udel" data-e="${esc(e)}">إزالة</button></div></td></tr>`).join('')}</tbody></table>
+ <div class="fs" style="margin-top:12px"><div class="f"><label for="uE">بريد الموظف</label><input id="uE" type="email" dir="ltr"></div><div class="f"><label for="uP">كلمة مرور مبدئية</label><input id="uP" type="text" dir="ltr" placeholder="6 أحرف على الأقل"></div><div class="f"><label for="uR">الصلاحية</label><select id="uR"><option value="accountant">محاسب — يجهّز ويرسل للمراجع</option><option value="reviewer">مراجع — يعتمد أو يعيد للتعديل</option><option value="courier">مندوب — يسجّل مصروفات الريكوست من عهدته فقط</option></select></div><div class="f"><label for="uN">اسم الموظف</label><input id="uN" placeholder="يظهر في عُهد المناديب"></div></div>
+ <p class="hint" style="margin-top:6px">يُنشأ حساب الموظف بكلمة المرور المبدئية، ويقدر يغيّرها من «نسيت كلمة المرور». لو للموظف حساب بالفعل اترك كلمة المرور فارغة.</p><div class="bar"><button class="btn y" data-act="uadd">إضافة المستخدم</button></div>`}
+ const loc=(lsGet('innvii_stl')||[]).length;
+ return`<div class="card"><h2>قاعدة البيانات المشتركة (Firebase)</h2><div class="kv"><span>المشروع</span><b dir="ltr">${esc(c.projectId)}</b><span>الحساب</span><b dir="ltr">${esc(em)}</b><span>الصلاحية</span><b>${esc(ROLE[rl]||'—')}</b></div>
+ <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div>${users}</div>`}
+const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('innvii_settlements',1);r.onupgradeneeded=()=>r.result.createObjectStore('att');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+ async op(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('att',mode);const q=fn(t.objectStore('att'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
+const Store={mode:'local',db:null,uid:null,canApprove:true,list:[],opsList:[],cexp:[],cust:[],ready:false,
+ async init(){
+  let db=null;
+  if(!window.claude&&fbCfg()){await fbInit(this);db=this.db}
+  else{let user;[db,user]=await Promise.all([use('db'),use('user')]);
+  if(user){try{this.uid=await user.id()}catch(e){}try{const ce=await user.canEdit();this.canApprove=ce!==false}catch(e){}}}
+  if(db){this.db=db;if(this.mode!=='firebase')this.mode='cloud';
+   try{const st=await db.doc('config/settings').get();if(st.exists)SET=Object.assign(SET,st.data())}catch(e){}
+   await new Promise(res=>{const t=setTimeout(()=>{toast('تعذر الوصول إلى البيانات المحفوظة حتى الآن — قد تكون غير محدثة');res()},10000);
+    const cxe=err=>{this.cxErr=(err&&err.code)||'err';cxRefresh()};
+    if(this.role==='courier'){clearTimeout(t);db.collection('cexp').where('by','==',this.uid).onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('custody').where('courier','==',this.uid).onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe);res();return}
+    try{db.collection('cexp').onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());this.cxErr=null;cxRefresh()},cxe);db.collection('custody').onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe)}catch(e){}
+    db.collection('ops').onSnapshot(sn=>{this.opsList=sn.docs.map(d=>d.data());if(view==='ops')drawOps();if(view==='owners')drawOwners();if(view==='reports')drawReport()},err=>{this.opsErr=(err&&err.code)||'err'});
+    db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
+     if(this.ready&&view==='editor'&&S.id&&!dirty){const n=this.list.find(x=>x.id===S.id);if(n&&(n.updated||0)>(S.updated||0)){const keep=S.ops;S=merge(blank(),clone(n));S.ops=keep;render();toast('تم تحديث التسوية — الحالة: '+(ST[S.status]||ST.draft)[0])}}},err=>{clearTimeout(t);toast('تعذر تحميل السجل: '+(err&&err.code||''));res()})})}
+  else{this.list=lsGet('innvii_stl')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
+  this.ready=true},
+ async put(s){const o=clone(s);delete o.ops;if(!P((o.tip||{}).amount))delete o.tip;if(o.info){if(!String(o.info.owner||'').trim())delete o.info.owner;if(!String(o.info.comm??'').trim())delete o.info.comm}if(this.db){await this.db.doc('settlements/'+o.id).set(o)}const l=this.list.filter(x=>x.id!==o.id);l.push(o);this.list=l;if(!this.db&&!lsSet('innvii_stl',l))throw{code:'quota'}},
+ async del(id){const s=this.list.find(x=>x.id===id);if(this.db)await this.db.doc('settlements/'+id).delete();this.list=this.list.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_stl',this.list);
+  {const od=this.opsList.find(x=>x.id===id);for(const f of evIds(od))await this.delAtt(f)}await this.delOps(id);for(const a of (s&&s.acc)||[])for(const f of a.files||[])await this.delAtt(f);for(const fi of (s&&s.fines)||[])for(const f of fi.files||[])await this.delAtt(f);if(s&&s.transfer&&s.transfer.receipt)await this.delAtt(s.transfer.receipt)},
+ async putOps(o){o=clone(o);if(this.db)await this.db.doc('ops/'+o.id).set(o);this.opsList=this.opsList.filter(x=>x.id!==o.id).concat(o);if(!this.db&&!lsSet('innvii_ops',this.opsList))throw{code:'quota'}},
+ async delOps(id){if(!this.opsList.some(x=>x.id===id))return;try{if(this.db)await this.db.doc('ops/'+id).delete()}catch(e){}this.opsList=this.opsList.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_ops',this.opsList)},
+ async putAtt(id,o){if(this.db)return this.db.doc('attachments/'+id).set(o);try{await IDB.op('readwrite',st=>st.put(o,id))}catch(e){if(!lsSet('innvii_att_'+id,o))throw{code:'quota'}}},
+ async getAtt(id){if(this.db){try{const d=await this.db.doc('attachments/'+id).get();return d.exists?d.data():null}catch(e){return null}}try{const v=await IDB.op('readonly',st=>st.get(id));if(v)return v}catch(e){}return lsGet('innvii_att_'+id)},
+ async delAtt(id){if(this.db){try{await this.db.doc('attachments/'+id).delete()}catch(e){}}else{try{await IDB.op('readwrite',st=>st.delete(id))}catch(e){}lsDel('innvii_att_'+id)}},
+ async putCx(o){o=clone(o);if(this.db)await this.db.doc('cexp/'+o.id).set(o);this.cexp=this.cexp.filter(x=>x.id!==o.id).concat(o);if(!this.db&&!lsSet('innvii_cexp',this.cexp))throw{code:'quota'}},
+ async delCx(id){if(this.db)await this.db.doc('cexp/'+id).delete();this.cexp=this.cexp.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_cexp',this.cexp)},
+ async putCust(o){o=clone(o);if(this.db)await this.db.doc('custody/'+o.id).set(o);this.cust=this.cust.filter(x=>x.id!==o.id).concat(o);if(!this.db)lsSet('innvii_cust',this.cust)},
+ async delCust(id){if(this.db)await this.db.doc('custody/'+id).delete();this.cust=this.cust.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_cust',this.cust)},
+ async putCimg(id,o){if(this.db)return this.db.doc('cimg/'+id).set(o);if(!lsSet('innvii_cimg_'+id,o.data))throw{code:'quota'}},
+ async delCimg(id){try{if(this.db)await this.db.doc('cimg/'+id).delete();else lsDel('innvii_cimg_'+id)}catch(e){}},
+ async putSet(){if(this.db)await this.db.doc('config/settings').set(clone(SET));else lsSet('innvii_set',SET)}
+};
+
+/* ---------- helpers ---------- */
+const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
+const setP=(o,p,v)=>{const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++)a=a[ks[i]];a[ks[ks.length-1]]=v};
+const isLocked=()=>LOCKED.includes(S.status);
+const cleanNum=v=>{let s=toLat(v).replace(/[^\d.,]/g,'');const i=s.indexOf('.');if(i>-1)s=s.slice(0,i+1)+s.slice(i+1).replace(/\./g,'');return s};
+const stChip=st=>`<span class="chip ${esc(st)}">${esc((ST[st]||ST.draft)[0])}</span>`;
+let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),3200)}
+function modal(html,wide){$('#mbox').className='mbox'+(wide?' wide':'');$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
+function closeModal(){$('#modal').classList.remove('on');$('#mbox').innerHTML=''}
+function confirmDlg(msg,ok='تأكيد',danger){return new Promise(res=>{modal(`<h3 style="margin:0 0 10px">${esc(msg)}</h3><div class="bar"><button class="btn ${danger?'r':'p'}" id="cOk">${esc(ok)}</button><button class="btn g" id="cNo">إلغاء</button></div>`);
+ $('#cOk').onclick=()=>{closeModal();res(true)};$('#cNo').onclick=()=>{closeModal();res(false)}})}
+function log(a,extra){S.log=S.log||[];S.log.push(Object.assign({at:Date.now(),by:Store.uid||'',a},extra||{}))}
+const LOGT={created:'إنشاء التسوية',saved:'حفظ',submitted:'إرسال للمراجع',returned:'إعادة للمحاسب للتعديل',approved:'اعتماد',reopened:'إعادة فتح للتعديل بعد الاعتماد',status:'تغيير الحالة',transfer:'تسجيل التحويل'};
+function nextId(){const y=new Date().getFullYear();let m=0;for(const s of Store.list){const mm=/^STL-(\d{4})-(\d+)$/.exec(s.id||'');if(mm&&+mm[1]===y)m=Math.max(m,+mm[2])}return`STL-${y}-${String(m+1).padStart(4,'0')}`}
+function merge(base,o){for(const k in o){if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])&&base[k]&&typeof base[k]==='object')merge(base[k],o[k]);else base[k]=o[k]}return base}
+
+function F(label,p,o={}){const v=getP(S,p)??'';const dis=isLocked()&&!o.free?' disabled':'';const id='f_'+p.replace(/\./g,'_');let c;
+ if(o.opts)c=`<select id="${id}" data-p="${p}"${o.rr?' data-rr="1"':''}${dis}>${o.opts.map(([k,t])=>`<option value="${esc(k)}"${String(v)===String(k)?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
+ else if(o.area)c=`<textarea id="${id}" data-p="${p}"${dis} placeholder="${esc(o.ph||'')}">${esc(v)}</textarea>`;
+ else c=`<input id="${id}" data-p="${p}" type="${o.type||'text'}"${o.n?' inputmode="decimal" data-n="1" dir="ltr" style="text-align:end"':''}${o.type==='tel'?' dir="ltr" style="text-align:end"':''} value="${esc(v)}" placeholder="${esc(o.ph||'')}" autocomplete="off"${dis}>`;
+ return`<div class="f${o.w?' wide':''}"><label for="${id}">${esc(label)}${o.req?' <span class="req">*</span>':''}</label>${c}${o.hint?`<span class="hint">${esc(o.hint)}</span>`:''}</div>`}
+
+function listCard(key,title,fields,o={}){const arr=S[key],lk=isLocked();
+ const cols=fields.map(f=>f.w?'minmax(0,2fr)':'minmax(0,1fr)').join(' ')+(lk?'':' 44px');
+ const rows=arr.map((it,i)=>`<div class="row" style="--cols:${cols}">${fields.map(f=>F(f.l,`${key}.${i}.${f.f}`,f)).join('')}${lk?'':`<button class="x" data-act="del" data-k="${key}" data-i="${i}" aria-label="حذف البند">×</button>`}</div>${o.after?o.after(i):''}`).join('');
+ return`<details class="card"${arr.length?' open':''}><summary>${esc(title)}<span class="badge" data-sum="${o.sum||key}"></span></summary><div class="bd">${o.hint?`<p class="hint">${esc(o.hint)}</p>`:''}${rows}${lk?'':`<div class="bar"><button class="btn sm g" data-act="add" data-k="${key}">+ ${esc(o.add||'إضافة بند')}</button></div>`}${o.foot||''}</div></details>`}
+const AMT={f:'amount',l:'المبلغ (EGP)',n:1},DESC={f:'desc',l:'الوصف',w:1};
+
+/* ---------- views ---------- */
+function render(){
+ $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOps').classList.toggle('on',view==='ops');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');regBadge();
+ $('#brand').innerHTML=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii"><small>نظام التسويات المالية</small>`:`Innvii <small>نظام التسويات المالية</small>`;
+ document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
+ if(Store.role==='courier'){document.querySelectorAll('.nav button').forEach(x=>x.style.display=x.id==='nOut'?'':'none');view='courier';return renderCourier()}
+ if(view==='custody')return renderCust();
+ if(view==='register')return renderRegister();
+ if(view==='ops')return renderOps();
+ if(view==='owners')return renderOwners();
+ if(view==='reports')return renderReports();
+ if(view==='settings')return renderSettings();
+ renderEditor()}
+
+function renderEditor(){cxPrefill();
+ const lk=isLocked();
+ $('#view').innerHTML=`<div class="steps">${STEPS.map((t,i)=>`<button data-act="step" data-s="${i+1}" class="${step===i+1?'on':''}${step>i+1?' done':''}"><b>${i+1}</b><span>${t}</span></button>`).join('')}</div>
+ <div class="hl"><h1>${S.info.order?'حجز '+esc(S.info.order):'تسوية جديدة'}<small>${esc(S.info.renter||'—')}</small></h1>${stChip(S.status)}
+ ${lk&&Store.canApprove?`<button class="btn sm g" data-act="unlock">تعديل التسوية</button>`:''}<button class="btn sm y${dirty?' dirty':''}" data-act="save" id="saveBtn">حفظ التسوية</button></div>
+ ${lk?`<div class="msg w">${Store.canApprove?'التسوية معتمدة ومقفلة للتعديل. لتعديلها اضغط «تعديل التسوية» — سيُسجَّل ذلك في سجل التعديلات ويلزم اعتمادها مرة أخرى.':'التسوية معتمدة من المراجع ومقفلة. أي تعديل في المبالغ يتطلب المراجع.'}</div>`:''}
+ ${S.status==='returned'?`<div class="msg e"><b>أعادها المراجع للتعديل:</b> ${esc(S.reviewNote||'—')}</div>`:''}${S.status==='review'&&!Store.canApprove?'<div class="msg o">التسوية عند المراجع الآن. ستُبلَّغ هنا عند اعتمادها أو إعادتها.</div>':''}
+ <div class="grid"><div id="sb">${[step1,step2,step3,step4][step-1]()}</div><aside class="side card sum" id="side"></aside></div><div class="mbar" id="mbar"></div>`;
+ refresh(true);if(step===4)drawPreview()}
+
+function ownerStep1(){const oi=ownerInfo(S);if(!S.ops.owner&&oi.name)S.ops.owner=oi.name;if(String(S.ops.comm).trim()===''&&oi.comm)S.ops.comm=oi.comm;
+ return`<div class="card" style="order:2"><h2>بيانات مالك السيارة (داخلي)</h2><div class="fs">${F('اسم مالك السيارة','ops.owner',{req:1,free:1})}${F('رقم واتساب مالك السيارة','ops.ownerPhone',{type:'tel',req:1,free:1,ph:'010…',hint:'لإرسال كشف المستحقات وإيصال التحويل'})}${F('نسبة عمولة Innvii من المالك %','ops.comm',{n:1,req:1,free:1,ph:'مثال: 20 أو 23',hint:'تُخصم من الكيلومترات والتأخير فقط'})}</div><p class="hint" style="margin-top:8px">لا تظهر للمستأجر، ويمكن تعديلها بعد الاعتماد.</p></div>`}
+function step1(){const I=S.info,opt=I.make||I.model||I.plate||I.start||I.end||I.ret||I.days||I.rate||I.title==='f';return`<div class="card"><h2>بيانات المستأجر والحجز</h2><div class="fs">
+ ${F('اسم العميل','info.renter',{req:1})}${F('رقم الحجز','info.order',{req:1})}
+ ${F('رقم واتساب العميل','info.phone',{type:'tel',ph:'+20 10…',hint:'الرقم الذي ستُرسل عليه التسوية — بالصيغة الدولية'})}
+ ${F('مبلغ التأمين المدفوع (EGP)','info.deposit',{n:1,hint:'أساس حساب المبلغ المتبقي'})}</div></div>
+ ${ownerStep1()}
+ <details class="card"${opt?' open':''}><summary>بيانات إضافية (اختيارية)</summary><div class="bd"><p class="hint" style="margin-bottom:10px">اتركها فارغة إن لم تحتجها — لا يظهر في التقرير إلا ما تُدخله. اليوم = 24 ساعة من موعد الاستلام؛ أي تجاوز ولو دقيقة يُحسب يومًا جديدًا. المواعيد والسعر اليومي تُستخدم لحساب الأيام والتأخير وفرق الكيلومترات.</p><div class="fs">
+ ${F('اللقب في الرسالة','info.title',{opts:[['m','الأستاذ / Mr.'],['f','الأستاذة / Ms.']]})}${F('نوع السيارة','info.make')}${F('موديل السيارة','info.model')}${F('رقم لوحة السيارة','info.plate')}
+ ${F('موعد استلام العميل للسيارة','info.start',{type:'datetime-local'})}${F('موعد نهاية الحجز','info.end',{type:'datetime-local'})}${F('موعد إرجاع السيارة الفعلي','info.ret',{type:'datetime-local'})}${F('تاريخ إصدار التسوية','info.issue',{type:'date'})}
+ ${F('عدد أيام الإيجار','info.days',{n:1})}${F('سعر الإيجار اليومي (EGP)','info.rate',{n:1})}</div><div class="calc" data-o="dates"></div></div></details>
+ <div class="bar"><button class="btn p" data-act="step" data-s="2">التالي: البنود والمبالغ</button></div>`}
+
+function step2(){const lk=isLocked();
+ const km=`<details class="card"${S.km.out||S.km.in||S.km.manual?' open':''}><summary>فرق الكيلومترات<span class="badge" data-sum="km"></span></summary><div class="bd"><p class="hint">قاعدة Innvii: 150 كم مسموحة لكل يوم إيجار، وسعر الكيلومتر الإضافي = 0.5% من سعر الإيجار اليومي. الحقول الاختيارية تُترك فارغة لتطبيق القاعدة.</p><div class="fs" style="margin-top:10px">
+ ${F('قراءة العداد عند التسليم','km.out',{n:1})}${F('قراءة العداد عند الاسترداد','km.in',{n:1})}${F('عدد أيام الإيجار (اختياري)','km.days',{n:1})}${F('سعر الإيجار اليومي (اختياري)','km.rate',{n:1})}${F('الكيلومترات المسموحة يوميًا','km.perDay',{n:1,ph:'150'})}${F('نسبة سعر الكيلومتر %','km.pct',{n:1,ph:'0.5'})}${F('قيمة يدوية بدل الحساب (اختياري)','km.manual',{n:1,hint:'عند وجود شروط حجز مختلفة'})}</div><div class="calc" data-o="km"></div>${odoBox()}${evBox('km')}</div></details>`;
+ const fuel=`<details class="card"${P(S.fuel.amount)?' open':''}><summary>فرق الوقود<span class="badge" data-sum="fuel"></span></summary><div class="bd"><div class="fs">${F('قيمة فرق الوقود (EGP)','fuel.amount',{n:1})}</div>${evBox('fuel')}</div></details>`;
+ const delay=`<details class="card"${P(S.delay.manual)||calc(S).by.delay?' open':''}><summary>التأخير في تسليم السيارة<span class="badge" data-sum="delay"></span></summary><div class="bd"><p class="hint">يُحسب تلقائيًا من موعد نهاية الحجز وموعد الإرجاع الفعلي (الخطوة 1): حتى 4 ساعات × 150 ج.م للساعة (الساعة الجديدة تُحسب بعد مرور 30 دقيقة)، وأكثر من 4 ساعات = يوم كامل بسعر الإيجار اليومي.</p><div class="fs" style="margin-top:10px">${F('قيمة يدوية بدل الحساب (اختياري)','delay.manual',{n:1})}</div><div class="calc" data-o="delay"></div>${evBox('delay')}</div></details>`;
+ const accs=S.acc.map((a,i)=>`<div class="acc"><div class="acc-h"><b>حادث ${i+1}</b>${lk?'':`<button class="btn sm r" data-act="del" data-k="acc" data-i="${i}">حذف الحادث</button>`}</div><div class="fs">
+ ${F('تاريخ الحادث',`acc.${i}.date`,{type:'date'})}${F('رقم محضر الحادث',`acc.${i}.report`)}${F('قيمة تحملات الحادث (EGP)',`acc.${i}.excess`,{n:1})}${F('قيمة الإصلاح المستحقة على المستأجر (EGP)',`acc.${i}.repair`,{n:1})}${F('عدد أيام توقف السيارة',`acc.${i}.dtDays`,{n:1,hint:'الحد الأقصى 14 يومًا'})}${F('سعر يوم التوقف (EGP)',`acc.${i}.dtRate`,{n:1})}</div>
+ <div class="fs one">${F('وصف الحادث',`acc.${i}.desc`,{area:1})}${F('وصف التلفيات',`acc.${i}.damage`,{area:1})}${F('ملاحظات',`acc.${i}.notes`,{area:1})}</div><div class="calc" data-o="acc${i}"></div>
+ <div class="att">${(a.files||[]).map(id=>{const f=ATT[id];if(!f)return`<div class="th doc">…</div>`;const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}${lk?'':`<button data-act="rmatt" data-i="${i}" data-id="${esc(id)}" aria-label="حذف المرفق">×</button>`}</div>`}).join('')}
+ ${lk?'':`<label class="btn sm g">+ صور الحادث والتلفيات<input type="file" accept="image/*" multiple data-up="${i}" hidden></label><label class="btn sm g">+ تقرير الحادث / فواتير / مستندات<input type="file" accept="image/*,application/pdf" multiple data-up="${i}" hidden></label>`}</div></div>`).join('');
+ const acc=`<details class="card"${S.acc.length?' open':''}><summary>تقرير الحوادث والتلفيات (اختياري)<span class="badge" data-sum="acc"></span></summary><div class="bd"><p class="hint" style="margin-bottom:10px">التحملات والإصلاح والتوقف الخاصة بالحادث تُسجَّل هنا فقط — لا تكررها في البنود العامة.</p>${accs}${lk?'':`<button class="btn sm g" data-act="add" data-k="acc">+ تسجيل حادث</button>`}</div></details>`;
+ return`${listCard('credits','المبالغ الإضافية المستحقة للمستأجر',[{f:'type',l:'النوع',opts:Object.entries(CR).map(([k,v])=>[k,v[0]])},DESC,AMT],{add:'إضافة مبلغ',hint:'مبالغ تُضاف إلى رصيد المستأجر بخلاف التأمين.'})}
+ ${(()=>{if(!S.wash.length)S.wash.push({desc:'',amount:''});return`<details class="card"${P(S.wash[0].amount)?' open':''}><summary>غسيل وتنظيف السيارة<span class="badge" data-sum="wash"></span></summary><div class="bd"><div class="fs">${F('قيمة الغسيل والتنظيف (EGP)','wash.0.amount',{n:1})}</div></div></details>`})()}
+ ${listCard('fines','المخالفات المرورية',[{f:'date',l:'تاريخ المخالفة',type:'date'},{f:'type',l:'نوع المخالفة'},AMT,{f:'notes',l:'ملاحظات / مستند مؤيد (داخلي)',w:1}],{sum:'fine',add:'إضافة مخالفة',after:i=>{const lk=isLocked(),fl=S.fines[i].files||[];return`<div class="att" style="margin:0 0 6px">${fl.map(id=>{const f=ATT[id];if(!f)return'<div class="th doc">…</div>';const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}${lk?'':`<button data-act="rmfatt" data-i="${i}" data-id="${esc(id)}" aria-label="حذف النموذج">×</button>`}</div>`}).join('')}${lk?'':`<label class="btn sm g">+ تحميل نموذج المخالفة<input type="file" accept="image/*,application/pdf" multiple data-upf="${i}" hidden></label>`}${fl.length?'<span class="hint">يظهر في تقرير التسوية للمستأجر</span>':''}</div>`}})}
+ ${km}${fuel}${delay}
+ ${`<details class="card"${P(S.tip.amount)?' open':''}><summary>إكرامية المندوب<span class="badge" data-sum="tip"></span></summary><div class="bd"><div class="fs">${F('قيمة إكرامية المندوب (EGP)','tip.amount',{n:1,hint:'تُخصم من المستأجر، وتُسجَّل تلقائياً في مصروفات التسليم والاستلام وتُسلَّم للمندوب — لا تخص المالك'})}</div></div></details>`}
+ ${acc}
+ ${listCard('damage','تلفيات السيارة (بدون حادث)',[DESC,AMT])}
+ ${listCard('repair','تكاليف إصلاح أخرى (غير مرتبطة بحادث مسجل)',[DESC,AMT])}
+ ${listCard('other','مصروفات أخرى',[DESC,AMT])}
+ ${opsCard()}${ownerCard()}<div class="card"><h2>الملاحظات</h2><div class="fs one" style="margin-top:0">${F('ملاحظات تظهر للمستأجر في التقرير','notes',{area:1})}${F('ملاحظات إدارية داخلية (لا تظهر للمستأجر)','inotes',{area:1})}</div></div>
+ <div class="bar"><button class="btn g" data-act="step" data-s="1">السابق</button><button class="btn p" data-act="step" data-s="3">التالي: المراجعة</button></div>`}
+
+function opsCard(){const o=S.ops,inp=(p,ph)=>`<input data-p="${p}" data-n="1" inputmode="decimal" dir="ltr" style="text-align:end;width:100%;min-width:90px;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px;background:#fff" value="${esc(getP(S,p)??'')}" placeholder="${ph||'0'}">`;
+ const rw=(lbl,pd,pp,extra)=>`<tr><td>${lbl}</td><td>${inp(pd)}</td><td>${inp(pp)}</td>${extra||'<td></td>'}</tr>`;
+ const any=opsCalc(o).any;
+ return`<details class="card"${any?' open':''}><summary>التسليم والاستلام — حساب الريكوست (داخلي)<span class="badge" data-sum="ops"></span></summary><div class="bd"><p class="hint">لا يظهر للعميل. اكتب المحصّل من التسليم والاستلام ومصروفات المندوب؛ اترك أي خانة فارغة إن لم توجد. الصافي ربح للشركة ويُضاف لرصيد التسليم والاستلام.</p>
+ <div class="fs" style="margin:10px 0">${S.info.start?`<div class="f"><label>تاريخ بداية الريكوست</label><div style="min-height:44px;display:flex;align-items:center;font-weight:600" dir="ltr">${fd(S.info.start)}</div><span class="hint">من «موعد استلام العميل للسيارة» — الريكوست يُحسب على شهر بدايته</span></div>`:F('تاريخ بداية الريكوست','ops.date',{type:'date',free:1,hint:'الريكوست يُحسب على شهر بدايته بغض النظر عن نهايته'})}</div>
+ <div class="scroll"><table class="t" style="min-width:520px"><thead><tr><th>البند</th><th>تسليم (EGP)</th><th>استلام (EGP)</th><th style="width:44px"></th></tr></thead><tbody>
+ <tr class="b"><td>المبلغ المحصّل</td><td>${inp('ops.revD')}</td><td>${inp('ops.revP')}</td><td></td></tr>
+ ${OPSR.map(([k,l])=>k==='tip'&&RND(P(S.tip.amount))?`<tr><td>${esc(l)}<div class="hint">من بند الإكرامية في التسوية — تُسلَّم للمندوب</div></td><td style="text-align:center;color:#888">—</td><td style="text-align:end;font-weight:600;padding:0 10px" dir="ltr">${fmt(RND(P(S.tip.amount)))}</td><td></td></tr>`:cxRowHTML(k,l,inp)).join('')}
+ ${o.extra.map((x,i)=>`<tr><td><input data-p="ops.extra.${i}.desc" placeholder="وصف المصروف" style="width:100%;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px" value="${esc(x.desc||'')}"></td><td>${inp(`ops.extra.${i}.d`)}</td><td>${inp(`ops.extra.${i}.p`)}</td><td><button class="x" data-act="delop" data-i="${i}" aria-label="حذف">×</button></td></tr>`).join('')}
+ </tbody></table></div>
+ ${cxEditorList()}
+ <div class="bar"><button class="btn sm g" data-act="addop">+ مصروف آخر</button><button class="btn sm g" data-act="opsform">طباعة نموذج الريكوست</button></div>
+ <div class="calc" data-o="ops"></div>
+ <div class="fs one">${F('ملاحظات المندوب / الحسابات','ops.notes',{area:1,free:1})}</div></div></details>`}
+function ownerCard(){return`<details class="card" open><summary>مستحقات مالك السيارة (داخلي)<span class="badge" data-sum="owner"></span></summary><div class="bd"><p class="hint">لا يظهر للمستأجر. بيانات المالك ونسبة العمولة في الخطوة 1. الغسيل والوقود والتلفيات والحوادث والمخالفات للمالك بالكامل؛ الكيلومترات والتأخير بعد خصم العمولة؛ إكرامية المندوب لا تخص المالك.</p><div class="calc" data-o="owner"></div></div></details>`}
+function ownerTable(o){if(!o.rows.length)return'<p class="hint">لا توجد بنود مستحقة.</p>';return`${o.has?'':'<div class="msg e">حدد نسبة عمولة Innvii لهذا الريكوست في الخطوة 1 — بدونها لا يُحسب المستحق من الكيلومترات والتأخير.</div>'}<div class="scroll"><table class="t"><thead><tr><th>البند</th><th>طريقة الاحتساب</th><th class="n">من المستأجر</th><th class="n">للمالك</th></tr></thead><tbody>${o.rows.map(x=>`<tr><td>${esc(x.ar)}${x.d?` <span class="hint">${esc(x.d)}</span>`:''}</td><td class="hint">${x.m==='comm'?(o.has?`بعد خصم ${fmtN(o.pct)}%`:'العمولة غير محددة'):OWNL[x.m]}</td><td class="n">${x.m==='cx'?'—':fmt(x.amt)}</td><td class="n">${x.v?(x.v<0?'−'+fmt(-x.v):fmt(x.v)):'—'}</td></tr>`).join('')}<tr class="b"><td colspan="3">${o.cx?'صافي':'إجمالي'} المستحق لمالك السيارة${o.name?' — '+esc(o.name):''}</td><td class="n">${fmt(o.tot)}</td></tr>${o.has?`<tr><td colspan="3" class="hint">عمولة Innvii (${fmtN(o.pct)}%) من الكيلومترات والتأخير</td><td class="n">${fmt(o.comm)}</td></tr>`:''}</tbody></table></div>`}
+function ownerMissing(){const oi=ownerInfo(S),m=[];if(!oi.name)m.push('اسم مالك السيارة');if(!oi.phone)m.push('رقم واتساب مالك السيارة');if(!oi.comm)m.push('نسبة عمولة Innvii');return m}
+const EVL={kmOut:'صورة العداد عند التسليم للمستأجر',kmIn:'صورة العداد عند الاسترداد',fuelOut:'صورة مؤشر الوقود عند التسليم',fuelIn:'صورة مؤشر الوقود عند الاسترداد',delay:'إثبات التأخير (صور / محادثات)'};
+const EVK={km:['kmOut','kmIn'],fuel:['fuelOut','fuelIn'],delay:['delay']};
+function evIds(o){const e=(o&&o.ev)||{};return Object.values(e).flat().filter(Boolean)}
+function evBox(kind){const ev=S.ops.ev||(S.ops.ev={});const slot=k=>{const ids=ev[k]||(ev[k]=[]);return`<div class="f" style="min-width:220px;flex:1"><label>${EVL[k]}</label><div class="att" style="margin-top:4px">${ids.map(id=>{const f=ATT[id];if(!f||!/^data:image\//.test(f.data||''))return'<div class="th doc">…</div>';return`<div class="th"><img src="${f.data}" alt=""><button data-act="rmev" data-k="${k}" data-id="${esc(id)}" aria-label="حذف الصورة">×</button></div>`}).join('')}<label class="btn sm g">+ صورة<input type="file" accept="image/*" multiple data-ev="${k}" hidden></label></div></div>`};
+ const amt=kind==='km'?(calc(S).by.km||0):kind==='fuel'?(calc(S).by.fuel||0):(calc(S).by.delay||0);
+ return`<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><div class="hint" style="margin-bottom:6px">صور الإثبات — تُستخدم للرد على أي استفسار، ويمكن إضافتها بعد الاعتماد.</div><div style="display:flex;flex-wrap:wrap;gap:12px">${EVK[kind].map(slot).join('')}</div>
+ ${amt?`<div class="bar"><button class="btn sm p" data-act="evshare" data-kind="${kind}" data-who="renter">إرسال توضيح البند للمستأجر</button><button class="btn sm g" data-act="evshare" data-kind="${kind}" data-who="owner">إرسال توضيح البند للمالك</button></div>`:''}</div>`}
+function evSheetHTML(kind,who){const r=calc(S),I=S.info,oc=ownerCalc(S,r),key=kind,line=r.lines.find(l=>l.key===key),amt=r.by[key]||0,own=oc.rows.filter(x=>x.key===key).reduce((t,x)=>t+x.v,0),ev=S.ops.ev||{};
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
+ const row=(l,v,b)=>`<div class="sh-row${b?' tot':''}" data-b><div class="l">${l}</div><div class="a" dir="ltr">${v}</div></div>`;
+ const title=kind==='km'?'فرق الكيلومترات':kind==='fuel'?'فرق الوقود':'التأخير في تسليم السيارة';
+ let rows='';
+ if(kind==='km'){const k=r.x.km;if(k.ok){rows+=row('قراءة العداد عند التسليم',fmtN(num(S.km.out))+' كم')+row('قراءة العداد عند الاسترداد',fmtN(num(S.km.in))+' كم')+row('المسافة المقطوعة',fmtN(k.actual)+' كم')+row(`المسافة المسموحة (${dN(k.kd)} × ${fmtN(k.per)} كم)`,fmtN(k.allowed)+' كم')+row('الكيلومترات الإضافية',fmtN(k.extra)+' كم')+row(`سعر الكيلومتر الإضافي (${fmtN(k.pct)}% من سعر اليوم ${fmt(k.kr)})`,fmtR(k.perKm)+' EGP')}rows+=row('قيمة فرق الكيلومترات','EGP '+fmt(amt),who!=='owner')}
+ else if(kind==='fuel')rows+=row('قيمة فرق الوقود','EGP '+fmt(amt),who!=='owner');
+ else{if(r.x.lm>0)rows+=row('مدة التأخير بعد نهاية الحجز',durT(r.x.lm))+row('المحتسب (حتى 4 ساعات × 150 ج.م — أكثر من ذلك = يوم كامل)',r.x.dlT);rows+=row('قيمة التأخير','EGP '+fmt(amt),who!=='owner')}
+ if(who==='owner'){if(OWN[key]==='comm')rows+=row(`عمولة Innvii (${oc.has?fmtN(oc.pct)+'%':'غير محددة'})`,'EGP ('+fmt(amt-own)+')');rows+=row(OWN[key]==='comm'?'صافي المستحق لك بعد خصم العمولة':'المستحق لك (كامل القيمة)','EGP '+fmt(own),true)}
+ const ph=EVK[kind].map(k=>({k,l:EVL[k],imgs:(ev[k]||[]).map(id=>ATT[id]).filter(a=>a&&/^data:image\//.test(a.data||''))})).filter(x=>x.imgs.length);
+ return`<div class="sheet" dir="rtl"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>توضيح بند: ${title}</h1><div class="sub">حجز ${esc(I.order||'')}${[I.make,I.model].filter(Boolean).length?' — '+esc([I.make,I.model].filter(Boolean).join(' ')):''}${I.plate?' — '+esc(I.plate):''}</div></div></div>
+ <div class="sh-meta" data-b><div><span class="k">${who==='owner'?'مالك السيارة':'المستأجر'}</span><span class="v">${esc(who==='owner'?oc.name:I.renter)}</span></div>${I.start&&I.end?`<div><span class="k">مدة الحجز</span><span class="v" dir="ltr">${fdt(I.start)} – ${fdt(I.end)}</span></div>`:''}</div>
+ <div class="sh-sec"><div class="sh-h" data-b><span>طريقة الاحتساب</span><span>القيمة</span></div>${rows}</div>
+ ${[...(kind==='km'?(()=>{const od=cxOdo(I.order);return ODO.filter(([k])=>od[k]&&CIMG[od[k].img]&&/^data:image\//.test(CIMG[od[k].img])).map(([k,l])=>({l:esc('صورة العداد — '+l+' ('+fmtN(num(od[k].km))+' كم)'),imgs:[{data:CIMG[od[k].img]}]}))})():[]),...ph].map(x=>`<div class="sh-sec"><div class="sh-h" data-b><span>${x.l}</span></div><div class="sh-ph" data-b style="grid-template-columns:repeat(${Math.min(x.imgs.length,2)},1fr)">${x.imgs.map(a=>`<img src="${a.data}" alt="" style="height:auto;max-height:440px;object-fit:contain;background:#fafafa">`).join('')}</div></div>`).join('')}
+ <div class="sh-ft" data-b><span>حسابات Innvii</span><span dir="ltr">innvii-rent.com</span></div></div>`}
+function evMsg(kind,who){const r=calc(S),I=S.info,oc=ownerCalc(S,r),amt=r.by[kind]||0,own=oc.rows.filter(x=>x.key===kind).reduce((t,x)=>t+x.v,0),title=kind==='km'?'فرق الكيلومترات':kind==='fuel'?'فرق الوقود':'التأخير في تسليم السيارة';
+ const L=[`${who==='owner'?'الأستاذ/ '+oc.name:(I.title==='f'?'الأستاذة/ ':'الأستاذ/ ')+String(I.renter||'').trim()}`,'','تحية طيبة من حسابات Innvii.','',`بخصوص استفسار حضرتك عن بند «${title}» في الحجز رقم ${I.order||'—'}:`];
+ if(kind==='km'&&r.x.km.ok){const k=r.x.km;L.push(`• العداد عند التسليم: ${fmtN(num(S.km.out))} كم — عند الاسترداد: ${fmtN(num(S.km.in))} كم`,`• المسافة المقطوعة: ${fmtN(k.actual)} كم، والمسموح: ${fmtN(k.allowed)} كم (${dN(k.kd)} × ${fmtN(k.per)} كم)`,`• الزيادة: ${fmtN(k.extra)} كم × ${fmtR(k.perKm)} ج.م`)}
+ if(kind==='delay'&&r.x.lm>0)L.push(`• مدة التأخير: ${durT(r.x.lm)} — تُحتسب ${r.x.dlT} (حتى 4 ساعات بـ150 ج.م للساعة، وأكثر من كده يوم كامل)`);
+ L.push(`*قيمة البند: ${fmt(amt)} EGP*`);
+ if(who==='owner'){if(OWN[kind]==='comm')L.push(`عمولة Innvii (${oc.has?fmtN(oc.pct)+'%':'—'}): ${fmt(amt-own)} EGP`,`*صافي المستحق لحضرتك: ${fmt(own)} EGP*`);else L.push(`*المستحق لحضرتك: ${fmt(own)} EGP (كامل القيمة)*`)}
+ L.push('','مرفق التوضيح وصور الإثبات.','','فريق Innvii','innvii-rent.com');return L.join('\n')}
+async function evShare(kind,who){const oc=ownerCalc(S);const raw=who==='owner'?oc.phone:S.info.phone;if(who==='owner'&&!oc.name){toast('أكمل بيانات مالك السيارة في الخطوة 1');return}if(dirty&&!await doSave(true))return;
+ const text=evMsg(kind,who),phone=waNum(raw);await cxLoadOdo(S.info.order);toast('جارٍ تجهيز التوضيح…');let blob;
+ try{const c=await capture(evSheetHTML(kind,who));blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'))}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء التوضيح');return}
+ const name=`Innvii-${kind}-${String(S.info.order||'').replace(/[^\w-]/g,'')}-${who}.png`,file=new File([blob],name,{type:'image/png'});let shared=false;
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('تم إلغاء الإرسال');return}}
+ if(!shared){try{await navigator.clipboard.writeText(text)}catch(e){}await saveFile(name,blob,true);window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,'_blank');toast('تم تحميل التوضيح — أرفقه في محادثة واتساب')}
+ log('status',{st:S.status,note:`إرسال توضيح ${kind==='km'?'الكيلومترات':kind==='fuel'?'الوقود':'التأخير'} لل${who==='owner'?'مالك':'مستأجر'}`});dirty=true;await doSave(true)}
+function step3(){const r=calc(S),lk=isLocked();
+ const tr=(a,b,c='')=>`<tr class="${c}"><td>${a}</td><td class="n">${b}</td></tr>`;let rows='';
+ if(r.dep)rows+=tr('مبلغ التأمين المدفوع',fmt(r.dep));r.credits.forEach(c=>rows+=tr(esc(c.ar)+(c.d?` <span class="hint">${esc(c.d)}</span>`:''),fmt(c.amt)));
+ rows+=tr('إجمالي رصيد المستأجر',fmt(r.bal),'b');
+ r.lines.forEach(l=>rows+=tr(esc(l.ar)+(l.dAr?` <span class="hint">${esc(l.dAr)}</span>`:''),fmt(l.amt)));
+ rows+=tr('إجمالي الاستقطاعات',fmt(r.gross),'b');
+ r.disc.forEach(d=>rows+=tr('خصم / إعفاء'+(d.d?` <span class="hint">${esc(d.d)}</span>`:''),'('+fmt(d.amt)+')'));
+ if(r.disc.length)rows+=tr('صافي الاستقطاعات',fmt(r.netDed),'b');
+ rows+=tr(NETL[r.state][0],r.state==='even'?'0':fmt(Math.abs(r.net)),'b');
+ const dup=Store.list.filter(x=>x.id!==S.id&&normO((x.info||{}).order)&&normO((x.info||{}).order)===normO(S.info.order));const msgs=[...dup.map(x=>`<div class="msg w">رقم الحجز ده مستخدم في تسوية أخرى (${esc((ST[x.status]||ST.draft)[0])}) — تأكد إنها مش تسوية مكررة، لأن مصروفات المندوب والتقارير بتتربط برقم الحجز.</div>`),...r.req.map(x=>`<div class="msg e">حقل مطلوب: ${esc(x)}</div>`),...ownerMissing().map(x=>`<div class="msg e">حقل مطلوب (الخطوة 1): ${esc(x)}</div>`),...r.err.map(x=>`<div class="msg e">${esc(x)}</div>`),...r.warn.map(x=>`<div class="msg w">${esc(x)}</div>`)].join('')||'<div class="msg o">لا توجد أخطاء أو تنبيهات.</div>';
+ const om=ownerMissing(),canAp=!r.req.length&&!r.err.length&&!om.length&&S.reviewed&&Store.canApprove;
+ const lg=(S.log||[]).slice().reverse().map(l=>`<li>${new Date(l.at).toLocaleString('ar-EG')} — ${esc(LOGT[l.a]||l.a)}${l.st?' ← '+esc((ST[l.st]||[l.st])[0]):''}${l.net!=null?` (الصافي: ${fmt(l.net)})`:''}${l.note?` — «${esc(l.note)}»`:''}${l.by&&/@/.test(l.by)?' — '+esc(l.by):l.by&&l.by!==Store.uid?' — مستخدم آخر':''}</li>`).join('');
+ return`<div class="card"><h2>مراجعة الإجماليات</h2><div class="scroll"><table class="t"><thead><tr><th>البند</th><th class="n">المبلغ (EGP)</th></tr></thead><tbody>${rows}</tbody></table></div>
+ ${r.x.due?`<p class="hint" style="margin-top:10px">وفق سياسة Innvii تتم التسوية النهائية للتأمين بعد 14 يوم عمل من الاستلام: <b>${fd(iso(r.x.due))}</b> (أيام العمل من الأحد إلى الخميس؛ العطلات الرسمية غير محسوبة).</p>`:''}</div>
+ <div class="card"><h2>مستحقات مالك السيارة (داخلي)</h2>${ownerTable(ownerCalc(S,r))}</div>
+ <div class="card"><h2>التحقق</h2>${msgs}</div>
+ <div class="card"><h2>الاعتماد</h2>
+ ${lk?`<div class="msg o">معتمدة${S.approvedAt?' بتاريخ '+new Date(S.approvedAt).toLocaleString('ar-EG'):''}.</div>`:`
+ <label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" data-p="reviewed" data-rr="1" ${S.reviewed?'checked':''} style="width:22px;height:22px"> راجعت جميع البنود والإجماليات وأؤكد صحتها</label>
+ ${Store.canApprove?'':`<div class="msg w">صلاحيتك: إعداد التسوية. بعد المراجعة اضغط «إرسال للمراجع»؛ لا يمكن تصدير التسوية أو إرسالها للعميل قبل اعتماده.</div>`}
+ <div class="bar"><button class="btn g" data-act="save">حفظ كمسودة</button>${S.status!=='review'||!Store.canApprove?`<button class="btn ${Store.canApprove?'g':'p'}" data-act="submit"${S.status==='review'?' disabled':''}>${S.status==='review'?'تم الإرسال للمراجع':'إرسال للمراجع'}</button>`:''}${Store.canApprove?`<button class="btn p" data-act="approve" ${canAp?'':'disabled'}>اعتماد التسوية</button>${S.id?'<button class="btn r" data-act="return">إعادة للمحاسب للتعديل</button>':''}`:''}</div>`}
+ <div class="bar"><button class="btn g" data-act="preview">معاينة التسوية</button><button class="btn y" data-act="step" data-s="4">التالي: التصدير والإرسال</button></div></div>
+ ${lg?`<div class="card"><h3>سجل التعديلات</h3><ul class="log">${lg}</ul></div>`:''}`}
+
+function statusOpts(){const r=calc(S);if(!LOCKED.includes(S.status))return null;const b=['approved','sent'];return b.concat(r.state==='refund'?['await_refund','refunded']:r.state==='pay'?['await_payment','paid']:[],['closed'])}
+function step4(){const opts=statusOpts(),hasA=S.acc.some(hasAcc),ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;
+ return`<div class="card"><h2>إعدادات التقرير</h2><div class="fs">${F('لغة التقرير والرسالة','lang',{opts:[['ar','العربية'],['en','English'],['both','العربية والإنجليزية']],free:1})}
+ ${hasA?`<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;align-self:end"><input type="checkbox" data-p="incAcc" style="width:22px;height:22px" ${S.incAcc?'checked':''}> إرفاق تقرير الحادث بالتسوية</label>`:''}</div>
+ ${LOCKED.includes(S.status)?'':'<div class="msg e">التسوية غير معتمدة — لا يمكن تصديرها أو إرسالها للعميل قبل اعتماد المراجع. المعاينة متاحة فقط.</div>'}</div>
+ <div class="card"><h2>معاينة التقرير</h2><div class="pvw" id="pvw"><div id="pv"></div></div>
+ ${(()=>{const d=LOCKED.includes(S.status)?'':' disabled';return`<div class="bar"><button class="btn p" data-act="pdf"${d}>تحميل PDF</button><button class="btn p" data-act="png"${d}>تحميل PNG عالي الجودة</button><button class="btn g" data-act="print"${d}>طباعة (A4)</button>${hasA?`<button class="btn g" data-act="accpdf"${d}>تقرير الحادث PDF منفصل</button>`:''}</div>`})()}
+ <p class="hint" style="margin-top:8px">الطباعة: يُنشأ ملف PDF بمقاس A4 جاهز للطباعة، لأن نافذة الطباعة المباشرة غير مسموحة داخل Claude.</p></div>
+ <div class="card"><h2>رسالة واتساب</h2><label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" data-p="waSum" style="width:22px;height:22px" ${S.waSum?'checked':''}> تضمين ملخص البنود</label>
+ <div class="f"><textarea id="wa" style="min-height:240px;font-size:15px" dir="auto"></textarea></div>
+ ${(()=>{const ok=LOCKED.includes(S.status),need=calc(S).state==='refund'&&!S.transfer.receipt;return`${ok&&need?'<div class="msg w">قبل الإرسال: ارفع صورة إيصال التحويل من قسم «التحويل» بالأسفل — تظهر في بيان التسوية المرسل للمستأجر.</div>':''}
+ <div class="bar">${ok?`<button class="btn p" data-act="share" data-f="png"${need?' disabled':''}>إرسال صورة التسوية (واتساب)</button><button class="btn p" data-act="share" data-f="pdf"${need?' disabled':''}>إرسال PDF التسوية (واتساب)</button><button class="btn y" data-act="copywa">نسخ الرسالة</button><a class="btn g" id="waLink" target="_blank" rel="noopener" href="https://wa.me/${esc(phone)}">فتح محادثة المستأجر</a>`:'<button class="btn p" disabled>إرسال التسوية (واتساب)</button>'}<button class="btn g" data-act="regen">إعادة توليد النص</button></div>`})()}
+ <p class="hint" style="margin-top:8px">«إرسال» يفتح قائمة المشاركة في الجهاز: اختر واتساب والمحادثة، وتُرسل الصورة أو الـPDF مع نص الرسالة. لو الجهاز لا يدعم المشاركة، يُحمَّل الملف ويُنسخ النص وتفتح محادثة المستأجر لترفقه بنفسك.</p></div>
+ ${(()=>{const r=calc(S),ev=S.ops.ev||{},T={km:'فرق الكيلومترات',fuel:'فرق الوقود',delay:'التأخير في تسليم السيارة'};const its=['km','fuel','delay'].filter(k=>r.by[k]);return`<div class="card"><h2>الرد على نقاط الخلاف</h2><p class="hint">لو المستأجر أو المالك اعترض على بند، ابعتله توضيح البند ده لوحده (الحسبة + صور الإثبات) على واتساب. نسخة المالك فيها الإجمالي والعمولة والصافي.</p>${its.length?`<div class="scroll"><table class="t" style="min-width:560px"><thead><tr><th>البند</th><th>القيمة</th><th>صور الإثبات</th><th></th></tr></thead><tbody>${its.map(k=>{const n=(EVK[k]||[]).reduce((t,x)=>t+((ev[x]||[]).length),0)+(k==='km'?Object.values(cxOdo(S.info.order)).filter(v=>v.img).length:0);return`<tr><td><b>${T[k]}</b></td><td dir="ltr">${fmt(r.by[k])} EGP</td><td>${n?n+' صورة':'<span style="color:var(--red)">لا توجد — أضفها من الخطوة 2</span>'}</td><td><div class="bar" style="margin:0"><button class="btn sm p" data-act="evshare" data-kind="${k}" data-who="renter">للمستأجر</button><button class="btn sm y" data-act="evshare" data-kind="${k}" data-who="owner">للمالك</button></div></td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">لا يوجد في التسوية دي فرق كيلومترات أو وقود أو تأخير.</p>'}</div>`})()}
+ <div class="card"><h2>التحويل وحالة التسوية</h2>${opts?`<div class="fs">${F('حالة التسوية','status',{opts:opts.map(k=>[k,ST[k][0]]),free:1,rr:1})}
+ ${F('تاريخ التحويل / السداد','transfer.date',{type:'date',free:1})}${F('طريقة التحويل','transfer.method',{free:1,ph:'تحويل بنكي، إنستاباي…'})}${F('الرقم المرجعي للعملية','transfer.ref',{free:1})}</div>
+ <div class="att">${(()=>{const id=S.transfer.receipt,f=ATT[id];if(!id)return'';if(!f)return'<div class="th doc">…</div>';const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}<button data-act="rmrc" aria-label="حذف الإيصال">×</button></div>`})()}
+ ${S.transfer.receipt&&ATT[S.transfer.receipt]?'<button class="btn sm y" data-act="dlrc">تحميل الإيصال</button>':''}<label class="btn sm g">${S.transfer.receipt?'تغيير':'+ إرفاق'} إيصال التحويل البنكي<input type="file" accept="image/*,application/pdf" id="rcUp" hidden></label></div>
+ <p class="hint" style="margin-top:6px">بمجرد رفع إيصال التحويل يظهر في بيان التسوية مع بيانات التحويل، وتذكر الرسالة أن المبلغ تم تحويله. ارفعه كصورة ليظهر داخل التقرير.</p><div class="bar"><button class="btn y" data-act="save">حفظ الحالة</button></div>`:'<p class="hint">تتاح الحالات اللاحقة (الإرسال، رد المبلغ، السداد، الإغلاق) بعد اعتماد التسوية.</p>'}</div>
+ <div class="bar"><button class="btn g" data-act="step" data-s="3">السابق</button><button class="btn g" data-act="new">إنشاء تسوية جديدة</button></div>`}
+
+function sumHTML(r){const ln=(a,b,c='')=>`<div class="ln ${c}"><span>${a}</span><span>${b}</span></div>`;
+ let h=`<h3>ملخص التسوية</h3>`+ln('مبلغ التأمين',fmt(r.dep));if(r.credTot)h+=ln('مبالغ إضافية للمستأجر',fmt(r.credTot));
+ h+=ln('إجمالي رصيد المستأجر',fmt(r.bal),'b')+ln('إجمالي الاستقطاعات',fmt(r.gross));
+ if(r.discTot)h+=ln('الخصومات والإعفاءات','('+fmt(r.discTot)+')')+ln('صافي الاستقطاعات',fmt(r.netDed),'b');
+ h+=`<div class="netb"><small>${NETL[r.state][0]}</small>${r.state==='even'?'':`<strong class="num">EGP ${fmt(Math.abs(r.net))}</strong>`}</div>`;
+ if(r.err.length||r.req.length)h+=`<div class="msg e">${r.err.length+r.req.length} ملاحظة يجب معالجتها قبل الاعتماد</div>`;if(r.warn.length)h+=`<div class="msg w">${r.warn.length} تنبيه للمراجعة</div>`;
+ return h}
+
+let pvT;
+function refresh(full){const r=calc(S);
+ const side=$('#side');if(side)side.innerHTML=sumHTML(r);
+ const mb=$('#mbar');if(mb)mb.innerHTML=`<div class="nv"><small>${NETL[r.state][0]}</small><strong class="num">${r.state==='even'?'0':'EGP '+fmt(Math.abs(r.net))}</strong></div>${step>1?`<button class="btn g sm" data-act="step" data-s="${step-1}">السابق</button>`:''}${step<4?`<button class="btn p sm" data-act="step" data-s="${step+1}">التالي</button>`:''}`;
+ const sums={tip:r.by.tip,credits:r.credTot,fine:r.by.fine,wash:r.by.wash,km:r.by.km,fuel:r.by.fuel,delay:r.by.delay,parking:r.by.parking,damage:S.damage.reduce((t,x)=>t+RND(P(x.amount)),0),repair:S.repair.reduce((t,x)=>t+RND(P(x.amount)),0),downStd:r.x.down.a,other:r.by.other,disc:r.discTot,acc:S.acc.reduce((t,a,i)=>t+RND(P(a.excess))+RND(P(a.repair))+RND((r.x.acc[i]||{}).a||0),0)};
+ document.querySelectorAll('[data-sum]:not([data-sum="ops"]):not([data-sum="owner"])').forEach(b=>{const v=sums[b.dataset.sum];b.textContent=v>0?fmt(v)+' EGP':''});
+ const o=(k,h)=>{const e=document.querySelector(`[data-o="${k}"]`);if(e)e.innerHTML=h};
+ o('dates',[r.x.bm>=0&&r.x.bm!=null?`مدة الحجز: ${durT(r.x.bm)} = <b>${dN(r.x.autoD)}</b>`:'',r.x.am>=0&&r.x.am!=null?`مدة الاستخدام الفعلية: ${durT(r.x.am)} = <b>${dN(r.x.actD)}</b>${r.x.actD>r.x.autoD&&r.x.autoD?` (زيادة <b>${dN(r.x.actD-r.x.autoD)}</b> — راجع قسم التأخير)`:''}`:'',r.x.due?`التسوية النهائية للتأمين بعد 14 يوم عمل: <b>${fd(iso(r.x.due))}</b>`:''].filter(Boolean).join(' · '));
+ const du=$('#f_delay_units');if(du)du.placeholder=r.x.autoU?`تلقائي: ${r.x.autoU}`:'';const dEl=$('#f_info_days');if(dEl)dEl.placeholder=r.x.autoD?`تلقائي: ${r.x.autoD}`:'';
+ const kmD=$('#f_km_days');if(kmD)kmD.placeholder=r.x.days?String(r.x.days):'';const kmR=$('#f_km_rate');if(kmR)kmR.placeholder=r.x.km.kr?fmt(r.x.km.kr):'';
+ const km=r.x.km;o('km',km.ok?`المسافة المسموحة: <b>${fmtN(km.allowed)}</b> كم (${fmtN(km.kd)} يوم × ${fmtN(km.per)}) · المسافة الفعلية: <b>${fmtN(km.actual)}</b> كم · الإضافية: <b>${fmtN(km.extra)}</b> كم · سعر الكيلومتر: <b>${fmtR(km.perKm)}</b> ج.م${km.manual?' · <b>مُطبَّقة القيمة اليدوية</b>':''} · الإجمالي: <b>${fmt(km.amt)} EGP</b>`:km.manual?`مُطبَّقة القيمة اليدوية: <b>${fmt(km.amt)} EGP</b>`:'');
+ o('delay',[r.x.lm!=null?(r.x.lm>0?`مدة التأخير: <b>${durT(r.x.lm)}</b> ← يُحتسب <b>${r.x.dlT}</b>`:'لا يوجد تأخير'):'',r.x.delayAmt?`القيمة: <b>${fmt(r.x.delayAmt)} EGP</b>`:''].filter(Boolean).join(' · '));
+ {const oc=ownerCalc(S,r);o('owner',oc.rows.length?ownerTable(oc):'');const ob=document.querySelector('[data-sum="owner"]');if(ob)ob.textContent=oc.tot?'للمالك '+fmt(oc.tot):''}
+ {const c=opsCalc(S.ops);o('ops',c.any?`المحصّل: <b>${fmt(c.rev)}</b> (تسليم ${fmt(c.rD)} + استلام ${fmt(c.rP)}) · المصروفات: <b>${fmt(c.exp)}</b> (تسليم ${fmt(c.eD)} + استلام ${fmt(c.eP)}) · <b style="color:${c.net<0?'var(--red)':'var(--grn)'}">${c.net<0?'خسارة':'ربح'} الريكوست: ${fmt(Math.abs(c.net))} EGP</b>`:'');const bb=document.querySelector('[data-sum="ops"]');if(bb)bb.textContent=c.any?(c.net<0?'خسارة ':'ربح ')+fmt(Math.abs(c.net)):''}
+ o('down',r.x.down.d?`${fmtN(r.x.down.d)} يوم × ${fmt(P(S.down.rate))} = <b>${fmt(r.x.down.a)} EGP</b>`:'');
+ S.acc.forEach((a,i)=>{const d=r.x.acc[i]||{};o('acc'+i,d.d?`تكلفة التوقف: ${fmtN(d.d)} يوم × ${fmt(P(a.dtRate))} = <b>${fmt(d.a)} EGP</b>`:'')});
+ if(!full&&step===4){clearTimeout(pvT);pvT=setTimeout(drawPreview,200)}
+ if(step===4&&!waEdited){const w=$('#wa');if(w)w.value=waText(S,S.lang,S.waSum)}
+ updWaLink();
+ if(dirty){lsSet('innvii_draft',S);const sb=$('#saveBtn');if(sb)sb.classList.add('dirty')}}
+function updWaLink(){const a=$('#waLink'),w=$('#wa');if(!a||!w)return;const ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;a.href=`https://wa.me/${phone}?text=${encodeURIComponent(w.value)}`}
+
+let pvRO;
+function drawPreview(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;pv.innerHTML=`<div class="pvs">${reportHTML(S,S.lang,{withAcc:S.incAcc})}</div>`;scalePv();
+ if(!pvRO){pvRO=new ResizeObserver(scalePv)}pvRO.disconnect();pvRO.observe(w)}
+function scalePv(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;const s=pv.firstElementChild;if(!s)return;const avail=w.clientWidth-24;const k=Math.min(1,avail/794);s.style.transform=`scale(${k})`;s.style.transformOrigin=S.lang==='en'?'top left':'top right';pv.style.height=(s.offsetHeight*k)+'px';pv.style.direction=S.lang==='en'?'ltr':'rtl'}
+
+/* ---------- register ---------- */
+function renderRegister(){$('#view').innerHTML=`<div class="hl"><h1>سجل التسويات<small>${Store.mode==='firebase'?'قاعدة البيانات المشتركة للفريق':Store.mode==='cloud'?'محفوظة في قاعدة بيانات النظام':'محفوظة في هذا المتصفح فقط'}</small></h1><button class="btn y" data-act="new">تسوية جديدة</button></div>
+ <div class="card"><div class="fs"><div class="f"><label for="q">بحث (اسم العميل / رقم الحجز)</label><input id="q" data-flt="1"></div>
+ <div class="f"><label for="qs">الحالة</label><select id="qs" data-flt="1"><option value="">الكل</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div>
+ <div class="f"><label for="qf">من تاريخ</label><input id="qf" type="date" data-flt="1"></div><div class="f"><label for="qt">إلى تاريخ</label><input id="qt" type="date" data-flt="1"></div></div></div>
+ <div id="cxPend"></div><div class="card" id="regT"></div>
+ <div class="card"><h3>النسخ الاحتياطي</h3><p class="hint">تصدير جميع التسويات والمرفقات والإعدادات في ملف JSON، أو استيراد نسخة سابقة.</p><div class="bar"><button class="btn g" data-act="backup">تصدير نسخة احتياطية</button><label class="btn g">استيراد نسخة احتياطية<input type="file" accept="application/json,.json" id="imp" hidden></label></div></div>`;renderRegTable()}
+function cxPending(){const have=new Set(Store.list.map(s=>normO((s.info||{}).order)).filter(Boolean)),m={};for(const d of (Store.cexp||[])){const o=normO(d.order);if(!o||have.has(o))continue;const x=m[o]||(m[o]={order:String(d.order).trim(),date:d.date||'',names:new Set(),tot:0,at:0});x.names.add(d.name||cxName(d.by));x.tot+=cxDocTot(d);if(d.date&&(!x.date||d.date<x.date))x.date=d.date;x.at=Math.max(x.at,d.at||0)}return Object.values(m).sort((a,b)=>b.at-a.at)}
+function drawPend(){const el=$('#cxPend');if(!el)return;const L=Store.role==='courier'?[]:cxPending();el.innerHTML=L.length?`<div class="card" style="border-color:var(--y);background:#fffbea"><h2>ريكوستات جديدة من المناديب (${L.length})</h2><p class="hint">المندوب سجّل مصروفات لحجوزات لسه مالهاش تسوية. اضغط «بدء التسوية» وكمّل البيانات — مصروفات المندوب هتظهر لوحدها في التسوية.</p><table class="t stack"><thead><tr><th>رقم الحجز</th><th>التاريخ</th><th>المندوب</th><th class="n">مصروفات المندوب</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td data-l="رقم الحجز" dir="ltr"><b>${esc(x.order)}</b></td><td data-l="التاريخ">${fd(x.date)}</td><td data-l="المندوب">${esc([...x.names].join('، '))}</td><td data-l="المصروفات" class="n">${fmt(x.tot)}</td><td><button class="btn sm y" data-act="cxstart" data-o="${esc(x.order)}" data-d="${esc(x.date)}">بدء التسوية</button></td></tr>`).join('')}</tbody></table></div>`:''}
+function renderRegTable(){drawPend();const el=$('#regT');if(!el)return;const q=($('#q')?.value||'').trim().toLowerCase(),qs=$('#qs')?.value||'',qf=$('#qf')?.value||'',qt=$('#qt')?.value||'';
+ const L=Store.list.filter(s=>{const I=s.info||{};if(q&&![I.renter,I.order,s.id].some(v=>String(v||'').toLowerCase().includes(q)))return false;if(qs&&s.status!==qs)return false;if(qf&&(I.issue||'')<qf)return false;if(qt&&(I.issue||'')>qt)return false;return true}).sort((a,b)=>(b.updated||0)-(a.updated||0));
+ if(!L.length){el.innerHTML=`<div class="empty">${Store.list.length?'لا توجد نتائج مطابقة.':'لا توجد تسويات محفوظة بعد.'}</div>`;return}
+ el.innerHTML=`<table class="t stack"><thead><tr><th>رقم الحجز</th><th>المستأجر</th><th>السيارة</th><th>التاريخ</th><th class="n">التأمين</th><th class="n">الاستقطاعات</th><th class="n">صافي التسوية</th><th class="n">مستحق المالك</th><th>الحالة</th><th></th></tr></thead><tbody>${L.map(s=>{const x=merge(blank(),clone(s)),r=calc(x),I=x.info;
+ return`<tr class="click" data-act="open" data-id="${esc(s.id)}"><td>${esc(I.order)}</td><td>${esc(I.renter)}</td><td>${esc([I.make,I.model].filter(Boolean).join(' '))}</td><td>${fd(I.issue)}</td><td class="n">${fmt(r.dep)}</td><td class="n">${fmt(r.netDed)}</td><td class="n">${r.state==='even'?'0':(r.state==='pay'?'سداد ':'رد ')+fmt(Math.abs(r.net))}</td><td class="n">${(()=>{const oc=ownerCalc(x,r,Store.opsList.find(y=>y.id===s.id)||{});return oc.has||!oc.pend?fmt(oc.tot):'<span style="color:var(--red)">حدد العمولة</span>'})()}</td><td>${stChip(s.status)}</td><td>${Store.canApprove?`<button class="btn sm r" data-act="delS" data-id="${esc(s.id)}">حذف</button>`:''}</td></tr>`}).join('')}</tbody></table>`}
+
+/* ---------- delivery / pickup ledger ---------- */
+const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const OF={month:'',from:'',to:'',q:''};
+const curMonth=()=>iso(new Date()).slice(0,7);
+const mName=m=>m?MONTHS[+m.slice(5,7)-1]+' '+m.slice(0,4):'بدون تاريخ';
+function opsAll(){const l=Store.opsList.map(x=>{if(x.order&&x.date)return x;const s=Store.list.find(z=>z.id===x.id),I=(s&&s.info)||{};return Object.assign({},x,{order:x.order||String(I.order||'').trim(),renter:x.renter||String(I.renter||'').trim(),car:x.car||[I.make,I.model].filter(Boolean).join(' '),date:x.date||String(I.start||'').slice(0,10)||I.issue||''})});for(const s of Store.list){if(!RND(P((s.tip||{}).amount))||l.some(x=>x.id===s.id))continue;const I=s.info||{};l.push({id:s.id,order:String(I.order||'').trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),date:String(I.start||'').slice(0,10)||I.issue||''})}
+ for(const e of cxAll()){if(e.side==='owner')continue;const o=normO(e.order);if(!o||l.some(x=>normO(x.order)===o))continue;const s=Store.list.find(z=>normO((z.info||{}).order)===o),I=(s&&s.info)||{};l.push({id:s?s.id:'cx_'+o,order:String(e.order).trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),date:s?(String(I.start||'').slice(0,10)||I.issue||''):(e.date||'')})}return l}
+function opsData(){const rows=opsAll().map(x=>Object.assign({},x,{c:opsCalc(x)})).filter(x=>x.c.any).filter(x=>{const d=String(x.date||'');if(OF.month&&d.slice(0,7)!==OF.month)return false;if(OF.from&&d<OF.from)return false;if(OF.to&&d>OF.to)return false;if(OF.q&&![x.order,x.renter].some(v=>String(v||'').toLowerCase().includes(OF.q.toLowerCase())))return false;return true}).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.order).localeCompare(String(b.order)));
+ const T=rows.reduce((t,x)=>({rev:t.rev+x.c.rev,exp:t.exp+x.c.exp,net:t.net+x.c.net,win:t.win+(x.c.net>0?x.c.net:0),loss:t.loss+(x.c.net<0?-x.c.net:0)}),{rev:0,exp:0,net:0,win:0,loss:0});
+ const months=[...new Set(rows.map(x=>String(x.date).slice(0,7)))].map(m=>{const r=rows.filter(x=>String(x.date).slice(0,7)===m);return{m,n:r.length,rev:r.reduce((t,x)=>t+x.c.rev,0),exp:r.reduce((t,x)=>t+x.c.exp,0),net:r.reduce((t,x)=>t+x.c.net,0)}});return{rows,T,months}}
+function periodTxt(){return OF.month?`شهر ${mName(OF.month)}`:OF.from||OF.to?`من ${OF.from?fd(OF.from):'البداية'} إلى ${OF.to?fd(OF.to):'اليوم'}`:'كل الشهور'}
+function renderOps(){if(OF.month===''&&!OF.from&&!OF.to&&!OF._init){OF.month=curMonth();OF._init=1}
+ $('#view').innerHTML=`<div class="hl"><h1>التسليم والاستلام<small>صافي ربح أو خسارة كل ريكوست — يُقفل شهريًا ويُورَّد لحسابات Innvii</small></h1><button class="btn y" data-act="opspdf">طباعة التقرير (PDF)</button></div>
+ <div class="card"><div class="fs"><div class="f"><label for="om">الشهر</label><input id="om" type="month" data-of="month" value="${esc(OF.month)}"></div><div class="f"><label for="oq">رقم الريكوست / اسم المستأجر</label><input id="oq" data-of="q" value="${esc(OF.q)}"></div><div class="f"><label for="of">من تاريخ</label><input id="of" type="date" data-of="from" value="${esc(OF.from)}"></div><div class="f"><label for="ot">إلى تاريخ</label><input id="ot" type="date" data-of="to" value="${esc(OF.to)}"></div></div>
+ <div class="bar"><button class="btn sm g" data-act="ofmonth">الشهر الحالي</button><button class="btn sm g" data-act="ofclear">كل الشهور</button></div></div><div id="opsT"></div>`;drawOps()}
+const OCOLS=[['revD','إيراد التسليم'],['revP','إيراد الاستلام'],['tip','إكرامية المندوب'],['fuel','بنزين'],['toll','كارتات'],['trans','مواصلات'],['other','مصروفات أخرى'],['exp','إجمالي المصروفات'],['net','ربح الريكوست']];
+function opsItems(x){const g=v=>RND(P(v)),r=x.rows||{},it={revD:g(x.revD),revP:g(x.revP)};const tS=tipOf(x);OPSR.forEach(([k])=>{const q=r[k]||{};it[k]=k==='tip'?(tS||g(q.d)+g(q.p)):(cxCell(x.order,k,'d')||g(q.d))+(cxCell(x.order,k,'p')||g(q.p))});it.other=(x.extra||[]).reduce((t,e)=>t+g(e.d)+g(e.p),0)+cxOther(x.order).reduce((t,e)=>t+cxAmt(e),0);const c=opsCalc(x);it.exp=c.exp;it.net=c.net;return it}
+function sumItems(rows){const t={};OCOLS.forEach(([k])=>t[k]=0);rows.forEach(x=>{const it=opsItems(x);OCOLS.forEach(([k])=>t[k]+=it[k])});return t}
+function drawOps(){const el=$('#opsT');if(!el)return;const d=opsData();
+ if(Store.opsErr&&!d.rows.length){el.innerHTML='<div class="msg e">تعذر تحميل بيانات التسليم والاستلام من قاعدة البيانات — حدّث قواعد الحماية من «الإعدادات».</div>';return}
+ if(!d.rows.length){el.innerHTML='<div class="card empty">لا توجد ريكوستات بها مبالغ تسليم أو استلام في هذه الفترة. أدخلها من صفحة التسوية ← الخطوة 2 ← «التسليم والاستلام».</div>';return}
+ const cell=(k,v)=>`<td class="n"${k==='net'?` style="font-weight:700;color:${v<0?'var(--red)':'var(--grn)'}"`:k==='exp'?' style="font-weight:600"':''}>${v?fmtS(v):(k==='net'?'0':'—')}</td>`;
+ let tb='',grand=sumItems(d.rows);
+ for(const M of d.months){const mr=d.rows.filter(y=>String(y.date).slice(0,7)===M.m);
+  tb+=`<tr><td colspan="${3+OCOLS.length}" style="background:#111;color:#fff;font-weight:700">${mName(M.m)} — ${mr.length} ريكوست</td></tr>`;
+  for(const x of mr){const it=opsItems(x);tb+=`<tr class="click" data-act="open" data-id="${esc(x.id)}"><td style="white-space:nowrap">${fd(x.date)}</td><td>${esc(x.order)}</td><td>${esc(x.renter)}</td>${OCOLS.map(([k])=>cell(k,it[k])).join('')}</tr>`}
+  const t=sumItems(mr);tb+=`<tr class="b" style="background:#fff5d1"><td colspan="3">إجمالي ${mName(M.m)}</td>${OCOLS.map(([k])=>cell(k,t[k])).join('')}</tr>`;
+  tb+=`<tr class="b" style="background:var(--y)"><td colspan="${3+OCOLS.length-1}">${t.net<0?'صافي خسارة':'صافي ربح المكتب المستحق عن'} ${mName(M.m)}</td><td class="n" style="font-size:16px">${fmtS(t.net)}</td></tr>`}
+ if(d.months.length>1)tb+=`<tr class="b" style="background:#e7e7e2"><td colspan="3">إجمالي الفترة</td>${OCOLS.map(([k])=>cell(k,grand[k])).join('')}</tr>`;
+ el.innerHTML=`<div class="card" style="padding:12px"><div class="scroll"><table class="t" style="min-width:1100px;font-size:13.5px"><thead><tr><th>التاريخ</th><th>الريكوست</th><th>المستأجر</th>${OCOLS.map(([k,l])=>`<th class="n"${k==='net'||k==='exp'?' style="color:#111;font-weight:700"':''}>${l}</th>`).join('')}</tr></thead><tbody>${tb}</tbody></table></div>
+ <p class="hint" style="margin-top:8px">كل مصروف = تسليم + استلام. ربح الريكوست = (إيراد التسليم + إيراد الاستلام) − إجمالي المصروفات. صافي الشهر = مجموع أرباح ريكوستات الشهر. (الأرقام بين قوسين = خسارة) — اضغط على أي ريكوست لفتح تسويته.</p></div>`}
+function opsReportHTML(){const d=opsData(),th='style="text-align:right;padding:6px 4px;border-bottom:1.5px solid #111;font-size:10.5px;color:#333;vertical-align:bottom"',thn='style="text-align:left;padding:6px 4px;border-bottom:1.5px solid #111;font-size:10.5px;color:#333;vertical-align:bottom"',td='style="padding:5px 4px;border-bottom:1px solid #e3e3e3;font-size:11px"',tn=(b)=>`style="padding:5px 4px;border-bottom:1px solid #e3e3e3;font-size:11px;text-align:left;white-space:nowrap;${b?'font-weight:700':''}" dir="ltr"`;
+ const cell=(k,v)=>`<td ${tn(k==='net'||k==='exp')}>${v?fmtS(v):(k==='net'?'0':'—')}</td>`;let rows='';
+ for(const M of d.months){const mr=d.rows.filter(y=>String(y.date).slice(0,7)===M.m);rows+=`<tr data-b><td colspan="${3+OCOLS.length}" style="padding:10px 4px 5px;font-weight:700;font-size:12.5px;border-bottom:1.5px solid #111">${mName(M.m)} — ${mr.length} ريكوست</td></tr>`;
+  for(const x of mr){const it=opsItems(x);rows+=`<tr data-b><td ${td}>${fd(x.date)}</td><td ${td}>${esc(x.order)}</td><td ${td}>${esc(x.renter)}</td>${OCOLS.map(([k])=>cell(k,it[k])).join('')}</tr>`}
+  const t=sumItems(mr);rows+=`<tr data-b style="background:#fff5d1"><td colspan="3" style="padding:6px 4px;font-weight:700;font-size:11.5px">إجمالي ${mName(M.m)}</td>${OCOLS.map(([k])=>`<td ${tn(true)}>${t[k]?fmtS(t[k]):'0'}</td>`).join('')}</tr>
+  <tr data-b style="background:var(--y)"><td colspan="${3+OCOLS.length-1}" style="padding:8px 6px;font-weight:700;font-size:12.5px">${t.net<0?'صافي خسارة':'صافي ربح المكتب المستحق عن'} ${mName(M.m)}</td><td style="padding:8px 6px;font-weight:700;font-size:13px;text-align:left" dir="ltr">EGP ${fmtS(t.net)}</td></tr>`}
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;const g=sumItems(d.rows);
+ return`<div class="sheet" dir="rtl" style="width:1123px;padding:40px 44px 30px"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>Innvii | تقرير التسليم والاستلام</h1><div class="sub">${periodTxt()}${OF.q?' · بحث: '+esc(OF.q):''} · تاريخ الطباعة ${fd(iso(new Date()))}</div></div></div>
+ <table style="width:100%;border-collapse:collapse;margin-top:16px"><thead><tr data-b><th ${th}>التاريخ</th><th ${th}>الريكوست</th><th ${th}>المستأجر</th>${OCOLS.map(([k,l])=>`<th ${thn}>${l}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${3+OCOLS.length}" ${td}>لا توجد بيانات</td></tr>`}</tbody></table>
+ ${d.months.length>1?`<div class="sh-sec" data-b><div class="sh-row tot"><div class="l">صافي الفترة (${d.months.length} شهور)</div><div class="a" dir="ltr">EGP ${fmtS(g.net)}</div></div></div>`:''}
+ <div class="sh-ft" data-b><span>تقرير داخلي — لا يُرسل للعملاء · ربح الريكوست = إيراد التسليم والاستلام − إجمالي المصروفات</span><span dir="ltr">innvii-rent.com</span></div></div>`}
+function opsFormHTML(){const o=S.ops,c=opsCalc(o),I=S.info,v=x=>{const n=RND(P(x));return n?fmt(n):'—'};const td='style="padding:8px 6px;border:1px solid #bbb;font-size:13px"',tn='style="padding:8px 6px;border:1px solid #bbb;font-size:13px;text-align:center" dir="ltr"',th='style="padding:8px 6px;border:1px solid #bbb;font-size:12.5px;background:#f3f3f0"';
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
+ return`<div class="sheet" dir="rtl"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>نموذج مصروفات التسليم والاستلام</h1><div class="sub">داخلي</div></div></div>
+ <table style="width:100%;border-collapse:collapse;margin-top:18px" data-b><tr><td ${th}>رقم الريكوست</td><td ${td}>${esc(I.order)}</td><td ${th}>اسم المستأجر</td><td ${td}>${esc(I.renter)}</td></tr><tr><td ${th}>تاريخ الريكوست</td><td ${td} dir="ltr">${fd(String(I.start||'').slice(0,10)||o.date)}</td><td ${th}>العربية</td><td ${td}>${esc([I.make,I.model].filter(Boolean).join(' '))}${I.plate?' — '+esc(I.plate):''}</td></tr></table>
+ <table style="width:100%;border-collapse:collapse;margin-top:16px" data-b><tr><td ${th}>البند</td><td ${th}>تسليم</td><td ${th}>استلام</td><td ${th}>الإجمالي</td></tr>
+ <tr><td ${td}><b>المبلغ المحصّل</b></td><td ${tn}>${v(o.revD)}</td><td ${tn}>${v(o.revP)}</td><td ${tn}><b>${fmt(c.rev)}</b></td></tr>
+ ${OPSR.map(([k,l])=>{if(k==='tip'&&c.tS)return`<tr><td ${td}>${esc(l)} (تُسلَّم للمندوب)</td><td ${tn}>—</td><td ${tn}>${fmt(c.tS)}</td><td ${tn}>${fmt(c.tS)}</td></tr>`;const r=o.rows[k]||{};const dd=k==='tip'?RND(P(r.d)):(cxCell(I.order,k,'d')||RND(P(r.d))),pp=k==='tip'?RND(P(r.p)):(cxCell(I.order,k,'p')||RND(P(r.p)));return`<tr><td ${td}>${esc(l)}</td><td ${tn}>${dd?fmt(dd):'—'}</td><td ${tn}>${pp?fmt(pp):'—'}</td><td ${tn}>${fmt(dd+pp)}</td></tr>`}).join('')}
+ ${cxOther(I.order).map(e=>`<tr><td ${td}>${esc(cxLbl(e))} — المندوب ${esc(e.name||cxName(e.by))}</td><td ${tn}>${e.task==='p'?'—':fmt(cxAmt(e))}</td><td ${tn}>${e.task==='p'?fmt(cxAmt(e)):'—'}</td><td ${tn}>${fmt(cxAmt(e))}</td></tr>`).join('')}
+ ${o.extra.map(x=>`<tr><td ${td}>${esc(x.desc||'مصروف آخر')}</td><td ${tn}>${v(x.d)}</td><td ${tn}>${v(x.p)}</td><td ${tn}>${fmt(RND(P(x.d))+RND(P(x.p)))}</td></tr>`).join('')}
+ <tr><td ${td}><b>إجمالي المصروفات</b></td><td ${tn}>${fmt(c.eD)}</td><td ${tn}>${fmt(c.eP)}</td><td ${tn}><b>${fmt(c.exp)}</b></td></tr>
+ <tr><td ${td}><b>الصافي</b></td><td ${tn}>${fmtS(c.nD)}</td><td ${tn}>${fmtS(c.nP)}</td><td ${tn}><b>${fmtS(c.net)}</b></td></tr></table>
+ <div class="sh-net" data-b><div class="nl">${c.net<0?'خسارة الريكوست':'ربح الريكوست'}</div><div class="v" dir="ltr">EGP ${fmt(Math.abs(c.net))}</div></div>
+ ${String(o.notes||'').trim()?`<div class="sh-sec" data-b><div class="sh-h"><span>ملاحظات</span></div><div class="sh-notes">${esc(o.notes.trim())}</div></div>`:''}
+ <div class="sh-ft" data-b><span>تقرير داخلي — لا يُرسل للعملاء</span><span dir="ltr">${esc(I.order||'')}</span></div></div>`}
+async function exportInternal(html,name,land){toast('جارٍ تجهيز الملف…');try{const c=await capture(html);await saveFile(name,toPDF(c,land))}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الملف')}}
+
+/* ---------- owner dues ledger ---------- */
+const OW={q:'',month:'',st:'due'};
+function fmtPhone(v){let d=String(v||'').replace(/\D/g,'');if(!d)return'';if(d.startsWith('00'))d=d.slice(2);if(/^20(1\d{9})$/.test(d))d='0'+d.slice(2);if(/^01\d{9}$/.test(d))return`${d.slice(0,4)} ${d.slice(4,7)} ${d.slice(7)}`;return'+'+d.replace(/(\d{3})(?=\d)/g,'$1 ')}
+const waNum=v=>{let d=String(v||'').replace(/\D/g,'').replace(/^00/,'');return/^01\d{9}$/.test(d)?'2'+d:d};
+const phoneChip=v=>v?`<a class="phone" href="https://wa.me/${waNum(v)}" target="_blank" rel="noopener" title="فتح محادثة واتساب"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1f8f4e" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>${fmtPhone(v)}</a>`:'';
+function ownerData(){const out=[];for(const s0 of Store.list){if(!LOCKED.includes(s0.status))continue;const s=merge(blank(),clone(s0)),opd=Store.opsList.find(x=>x.id===s0.id)||{},r=calc(s),o=ownerCalc(s,r,opd);if(!o.tot&&!o.pend)continue;const I=s.info,pay=opd.ownerPay||null;
+  out.push({id:s.id,date:String(I.start||'').slice(0,10)||I.issue||'',order:String(I.order||'').trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),plate:I.plate||'',owner:o.name||'بدون اسم مالك',phone:o.phone,pct:o.pct,has:o.has,due:o.tot,comm:o.comm,o,pay})}
+ const q=OW.q.trim().toLowerCase();const rows=out.filter(x=>(!q||[x.owner,x.order,x.car,x.plate,x.phone].some(v=>String(v).toLowerCase().includes(q)))&&(!OW.month||x.date.slice(0,7)===OW.month)&&(OW.st==='all'||(OW.st==='due'?!x.pay:!!x.pay))).sort((a,b)=>a.owner.localeCompare(b.owner,'ar')||a.date.localeCompare(b.date));
+ const groups=[...new Set(rows.map(x=>x.owner))].map(n=>{const g=rows.filter(x=>x.owner===n);return{n,g,phone:(g.find(x=>x.phone)||{}).phone||'',due:g.reduce((t,x)=>t+x.due,0),paid:g.filter(x=>x.pay).reduce((t,x)=>t+x.due,0),miss:g.some(x=>!x.has||!x.phone||x.owner==='بدون اسم مالك')}});
+ return{rows,groups,due:rows.reduce((t,x)=>t+x.due,0),paid:rows.filter(x=>x.pay).reduce((t,x)=>t+x.due,0)}}
+function renderOwners(){$('#view').innerHTML=`<div class="hl"><h1>مستحقات الملاك<small>من التسويات المعتمدة — الغسيل والوقود والتلفيات والحوادث والمخالفات كاملة، والكيلومترات والتأخير بعد عمولة كل ريكوست</small></h1><button class="btn y" data-act="ownpdf">طباعة كشف (PDF)</button></div>
+ <div class="card"><div class="fs"><div class="f"><label for="wq">اسم المالك / رقمه / الحجز / السيارة</label><input id="wq" data-ow="q" value="${esc(OW.q)}"></div><div class="f"><label for="wm">الشهر</label><input id="wm" type="month" data-ow="month" value="${esc(OW.month)}"></div>
+ <div class="f"><label for="ws">الحالة</label><select id="ws" data-ow="st"><option value="due"${OW.st==='due'?' selected':''}>لم يُحوَّل بعد</option><option value="paid"${OW.st==='paid'?' selected':''}>تم التحويل</option><option value="all"${OW.st==='all'?' selected':''}>الكل</option></select></div></div></div><div id="owT"></div>`;drawOwners()}
+function drawOwners(){const el=$('#owT');if(!el)return;const d=ownerData();
+ const kp=(l,v,c)=>`<div class="card" style="margin:0;padding:14px"><div class="hint">${l}</div><div class="num" style="font-size:22px;font-weight:700;${c?`color:${c}`:''}">${v}</div></div>`;
+ let h=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px">${kp('إجمالي مستحقات الملاك',fmt(d.due))}${kp('تم تحويله',fmt(d.paid),'var(--grn)')}${kp('المتبقي للتحويل',fmt(d.due-d.paid),d.due-d.paid?'var(--red)':'')}</div>`;
+ if(!d.rows.length){el.innerHTML=h+'<div class="card empty">لا توجد مستحقات بهذه الفلاتر. المستحقات تظهر بعد اعتماد التسوية، وبيانات المالك ونسبة العمولة تُكتب في الخطوة 1 من التسوية.</div>';return}
+ el.innerHTML=h+d.groups.map(G=>{const batches=[...new Set(G.g.filter(x=>x.pay&&x.pay.batch).map(x=>x.pay.batch))];return`<div class="card"><div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:8px"><h2 style="margin:0;margin-inline-end:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px">${esc(G.n)}${phoneChip(G.phone)}</h2><span class="chip">${G.g.length} ريكوست</span><span class="num">المستحق: <b>${fmt(G.due)}</b></span><span class="num" style="color:var(--red)">المتبقي: <b>${fmt(G.due-G.paid)}</b></span>${G.due-G.paid&&!G.miss?`<button class="btn sm y" data-act="ownpayall" data-n="${esc(G.n)}">تحويل كل المتبقي</button>`:''}</div>
+ ${G.miss?'<div class="msg e">بعض الريكوستات ينقصها اسم المالك أو رقم واتسابه أو نسبة العمولة — افتح الريكوست وأكمل «بيانات مالك السيارة» في الخطوة 1.</div>':''}
+ <table class="t stack"><thead><tr><th>التاريخ</th><th>الحجز</th><th>السيارة</th><th>المستأجر</th><th class="n">العمولة</th><th class="n">المستحق للمالك</th><th>التحويل</th><th></th></tr></thead><tbody>${G.g.map(x=>`<tr><td>${fd(x.date)}</td><td><a href="#" data-act="open" data-id="${esc(x.id)}">${esc(x.order)}</a></td><td>${esc(x.car)}${x.plate?' — '+esc(x.plate):''}</td><td>${esc(x.renter)}</td><td class="n">${x.has?fmtN(x.pct)+'%':'<span style="color:var(--red)">غير محددة</span>'}</td><td class="n"><b>${fmt(x.due)}</b></td><td>${x.pay?`<span class="chip paid">تم ${fd(x.pay.date)}</span>${x.pay.ref?` <span class="hint">${esc(x.pay.ref)}</span>`:''}`:'<span class="chip await_refund">مستحق</span>'}</td><td>${x.pay?`<button class="btn sm y" data-act="ownsend" data-b="${esc(x.pay.batch||'')}" data-id="${esc(x.id)}">إرسال للمالك</button> <button class="btn sm g" data-act="ownunpay" data-id="${esc(x.id)}">إلغاء</button>`:(x.has&&x.phone&&x.owner!=='بدون اسم مالك'?`<button class="btn sm g" data-act="ownpay" data-id="${esc(x.id)}">تسجيل التحويل</button>`:`<button class="btn sm g" data-act="open" data-id="${esc(x.id)}">أكمل البيانات</button>`)}</td></tr>`).join('')}</tbody></table></div>`}).join('')}
+function ownPayDlg(ids,label){modal(`<h3 style="margin-top:0">تسجيل تحويل بنكي لمالك السيارة</h3><p class="hint">${esc(label)}</p><div class="fs"><div class="f"><label for="opd">تاريخ التحويل</label><input id="opd" type="date" value="${iso(new Date())}"></div><div class="f"><label for="opr">الرقم المرجعي للتحويل البنكي</label><input id="opr" dir="ltr"></div></div>
+ <div class="f" style="margin-top:12px"><label for="opf">صورة إيصال التحويل البنكي <span class="req">*</span></label><input id="opf" type="file" accept="image/*,application/pdf"></div><div class="bar"><button class="btn y" id="opOk">حفظ التحويل</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+ $('#opOk').onclick=async()=>{const date=$('#opd').value,ref=$('#opr').value.trim(),f=$('#opf').files[0];if(!date){toast('اختر تاريخ التحويل');return}if(!f){toast('ارفع صورة إيصال التحويل');return}if(f.type==='application/pdf'&&f.size>170000){toast('ملف PDF كبير — ارفع الإيصال كصورة');return}
+  closeModal();toast('جارٍ الحفظ…');try{const data=await compress(f),rid='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[rid]={name:f.name,type:f.type,data};await Store.putAtt(rid,ATT[rid]);const batch='pay_'+Date.now().toString(36);
+  for(const id of ids){const cur=Store.opsList.find(x=>x.id===id)||{id};await Store.putOps(Object.assign(clone(cur),{id,ownerPay:{date,ref,method:'تحويل بنكي',receipt:rid,batch,by:Store.uid||'',at:Date.now()}}))}toast('تم تسجيل التحويل — اضغط «إرسال للمالك»');drawOwners()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية':'تعذر الحفظ')}}}
+function ownerBatch(batch,id){const d=ownerData(),all=[];for(const s0 of Store.list){const opd=Store.opsList.find(x=>x.id===s0.id)||{};if(!opd.ownerPay)continue;if(batch?opd.ownerPay.batch===batch:s0.id===id){const s=merge(blank(),clone(s0));all.push({s,opd,o:ownerCalc(s,calc(s),opd)})}}return all}
+function ownerStmtHTML(items){const p0=items[0].opd.ownerPay,name=items[0].o.name,tot=items.reduce((t,x)=>t+x.o.tot,0),rc=ATT[p0.receipt];
+ const td='style="padding:6px 4px;border-bottom:1px solid #e3e3e3;font-size:12.5px"',tn='style="padding:6px 4px;border-bottom:1px solid #e3e3e3;font-size:12.5px;text-align:left;white-space:nowrap" dir="ltr"',th='style="text-align:right;padding:6px 4px;border-bottom:1.5px solid #111;font-size:11.5px;color:#333"',thn='style="text-align:left;padding:6px 4px;border-bottom:1.5px solid #111;font-size:11.5px;color:#333"';
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
+ return`<div class="sheet" dir="rtl"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>Innvii | كشف مستحقات مالك السيارة</h1><div class="sub">Owner Payout Statement</div></div></div>
+ <div class="sh-meta" data-b><div><span class="k">مالك السيارة</span><span class="v">${esc(name)}</span></div><div><span class="k">تاريخ التحويل</span><span class="v" dir="ltr">${fd(p0.date)}</span></div><div><span class="k">طريقة التحويل</span><span class="v">تحويل بنكي</span></div>${p0.ref?`<div><span class="k">الرقم المرجعي</span><span class="v" dir="ltr">${esc(p0.ref)}</span></div>`:''}</div>
+ ${items.map(x=>{const I=x.s.info;return`<div class="sh-sec"><div class="sh-h" data-b><span>${esc(['حجز '+I.order,[I.make,I.model].filter(Boolean).join(' '),I.plate,I.start?fd(I.start):''].filter(Boolean).join(' — '))}</span><span>EGP</span></div><table style="width:100%;border-collapse:collapse"><thead><tr data-b><th ${th}>البند</th><th ${th}>الاحتساب</th><th ${thn}>المحصّل</th><th ${thn}>المستحق لك</th></tr></thead><tbody>${x.o.rows.filter(r=>r.v).map(r=>`<tr data-b><td ${td}>${esc(r.ar)}${r.m==='cx'&&r.d?' — '+esc(r.d):''}</td><td ${td}>${r.m==='comm'?`بعد خصم عمولة ${fmtN(x.o.pct)}%`:r.m==='cx'?'مصروف على السيارة':'كامل القيمة'}</td><td ${tn}>${r.m==='cx'?'—':fmt(r.amt)}</td><td ${tn}>${r.v<0?'−'+fmt(-r.v):fmt(r.v)}</td></tr>`).join('')}</tbody></table><div class="sh-row tot" data-b><div class="l">مستحقك عن هذا الحجز</div><div class="a" dir="ltr">${fmt(x.o.tot)}</div></div></div>`}).join('')}
+ <div class="sh-net" data-b><div class="nl">إجمالي المبلغ المحوّل لحضرتك${p0.date?`<div class="dn">تحويل بنكي بتاريخ ${fd(p0.date)}</div>`:''}</div><div class="v" dir="ltr">EGP ${fmt(tot)}</div></div>
+ ${rc&&/^data:image\//.test(rc.data||'')?`<div class="sh-sec"><div class="sh-h" data-b><span>إيصال التحويل البنكي</span></div><div class="sh-rc" data-b><img src="${rc.data}" alt=""></div></div>`:''}
+ <div class="sh-ft" data-b><span>شكرًا لشراكتك مع Innvii</span><span dir="ltr">innvii-rent.com</span></div></div>`}
+function ownerMsg(items){const p0=items[0].opd.ownerPay,name=items[0].o.name,tot=items.reduce((t,x)=>t+x.o.tot,0);const L=[`الأستاذ/ ${name}`,'','تحية طيبة من فريق Innvii.','',`تم تحويل مستحقات حضرتك بتحويل بنكي بتاريخ ${fd(p0.date)}${p0.ref?' — الرقم المرجعي: '+p0.ref:''} عن الحجوزات التالية:`];
+ items.forEach(x=>{const I=x.s.info;{const car=[I.make,I.model].filter(Boolean).join(' ');L.push(`• حجز ${I.order}${car?' ('+car+')':''}: ${fmt(x.o.tot)} EGP`)}});L.push('',`*إجمالي المبلغ المحوّل: ${fmt(tot)} EGP*`,'','مرفق كشف المستحقات وإيصال التحويل.','','شكرًا لشراكتك مع Innvii.','innvii-rent.com');return L.join('\n')}
+async function ownSend(batch,id){const items=ownerBatch(batch,id);if(!items.length){toast('لا يوجد تحويل مسجل');return}const rid=items[0].opd.ownerPay.receipt;if(rid&&!ATT[rid]){const a=await Store.getAtt(rid);if(a)ATT[rid]=a}
+ const text=ownerMsg(items),ph0=String(items[0].o.phone||'').replace(/\D/g,'').replace(/^00/,''),phone=/^01\d{9}$/.test(ph0)?'2'+ph0:ph0;toast('جارٍ تجهيز الكشف…');let blob;
+ try{const c=await capture(ownerStmtHTML(items));blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'))}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الكشف');return}
+ const name=`Innvii-Owner-${items.map(x=>x.s.info.order).join('-').replace(/[^\w-]/g,'')}.png`,file=new File([blob],name,{type:'image/png'});let shared=false;
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('تم إلغاء الإرسال');return}}
+ if(!shared){try{await navigator.clipboard.writeText(text)}catch(e){}await saveFile(name,blob,true);window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,'_blank');toast('تم تحميل الكشف — أرفقه في محادثة المالك')}}
+function ownerReportHTML(){const d=ownerData(),th='style="text-align:right;padding:6px 4px;border-bottom:1.5px solid #111;font-size:11px;color:#333"',thn='style="text-align:left;padding:6px 4px;border-bottom:1.5px solid #111;font-size:11px;color:#333"',td='style="padding:6px 4px;border-bottom:1px solid #e3e3e3;font-size:12px"',tn='style="padding:6px 4px;border-bottom:1px solid #e3e3e3;font-size:12px;text-align:left;white-space:nowrap" dir="ltr"';
+ const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
+ const per=[OW.month?'شهر '+mName(OW.month):'',OW.st==='due'?'المستحقات غير المحوّلة':OW.st==='paid'?'المحوّل':'كل المستحقات',OW.q?'بحث: '+esc(OW.q):''].filter(Boolean).join(' · ');
+ return`<div class="sheet" dir="rtl"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>Innvii | كشف مستحقات ملاك السيارات</h1><div class="sub">${per} · ${fd(iso(new Date()))}</div></div></div>
+ ${d.groups.map(G=>`<div class="sh-sec"><div class="sh-h" data-b><span>${esc(G.n)}${G.phone?` — <span dir="ltr">${fmtPhone(G.phone)}</span>`:''}</span><span>EGP</span></div><table style="width:100%;border-collapse:collapse"><thead><tr data-b><th ${th}>التاريخ</th><th ${th}>الحجز</th><th ${th}>السيارة</th><th ${thn}>العمولة</th><th ${thn}>المستحق</th><th ${th}>التحويل</th></tr></thead><tbody>${G.g.map(x=>`<tr data-b><td ${td}>${fd(x.date)}</td><td ${td}>${esc(x.order)}</td><td ${td}>${esc(x.car)}</td><td ${tn}>${x.has?fmtN(x.pct)+'%':'—'}</td><td ${tn}>${fmt(x.due)}</td><td ${td}>${x.pay?'تم '+fd(x.pay.date):'مستحق'}</td></tr>`).join('')}</tbody></table>
+ <div class="sh-row" data-b><div class="l">إجمالي المستحق</div><div class="a" dir="ltr">${fmt(G.due)}</div></div><div class="sh-row tot" data-b><div class="l">المتبقي للتحويل</div><div class="a" dir="ltr">${fmt(G.due-G.paid)}</div></div></div>`).join('')||'<p>لا توجد بيانات</p>'}
+ <div class="sh-net" data-b><div class="nl">إجمالي المتبقي للتحويل للملاك</div><div class="v" dir="ltr">EGP ${fmt(d.due-d.paid)}</div></div>
+ <div class="sh-ft" data-b><span>تقرير داخلي</span><span dir="ltr">innvii-rent.com</span></div></div>`}
+
+/* ---------- reports ---------- */
+const RP={type:'overview',mode:'month',month:'',from:'',to:''};
+const RTYPES=[['overview','الملخص العام'],['tenants','تسويات المستأجرين'],['owners','مستحقات أصحاب السيارات'],['company','أرباح الشركة من التسويات'],['ops','أرباح التسليم والاستلام'],['items','تحليل بنود الاستقطاع']];
+function rpIn(d){d=String(d||'');if(RP.mode==='all')return true;if(RP.mode==='month')return d.slice(0,7)===(RP.month||curMonth());return(!RP.from||d>=RP.from)&&(!RP.to||d<=RP.to)}
+function rpPeriod(){return RP.mode==='all'?'كل الفترات':RP.mode==='month'?'شهر '+mName(RP.month||curMonth()):`من ${RP.from?fd(RP.from):'البداية'} إلى ${RP.to?fd(RP.to):'اليوم'}`}
+function stlRows(){const out=[];for(const s0 of Store.list){if(!LOCKED.includes(s0.status))continue;const s=merge(blank(),clone(s0)),opd=Store.opsList.find(x=>x.id===s0.id)||{},r=calc(s),o=ownerCalc(s,r,opd),I=s.info,date=String(I.start||'').slice(0,10)||I.issue||'';if(!rpIn(date))continue;
+  const tip=r.by.tip||0,ownerDue=o.tot,companyOnly=r.lines.filter(l=>(OWN[l.key]||'none')==='none'&&l.key!=='tip').reduce((t,l)=>t+l.amt,0);
+  out.push({id:s.id,date,order:String(I.order||'').trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),owner:o.name||'بدون اسم مالك',phone:o.phone,dep:r.dep,ded:r.netDed,refund:r.net>0?r.net:0,pay:r.net<0?-r.net:0,state:r.state,status:s.status,ownerDue,comm:o.comm,pend:o.pend,tip,other:companyOnly,profit:r.netDed-ownerDue-(o.cx||0),paid:!!opd.ownerPay,lines:r.lines,o})}
+ return out.sort((a,b)=>a.date.localeCompare(b.date)||a.order.localeCompare(b.order))}
+function opsRowsRP(){return opsAll().map(x=>Object.assign({},x,{c:opsCalc(x)})).filter(x=>x.c.any&&rpIn(x.date)).sort((a,b)=>String(a.date).localeCompare(String(b.date)))}
+const sumK=(rows,k)=>rows.reduce((t,x)=>t+(x[k]||0),0);
+function rpBuild(){const T=RP.type,st=stlRows();
+ if(T==='tenants')return{title:'تسويات المستأجرين',cols:[['date','التاريخ','d'],['order','الحجز'],['renter','المستأجر'],['car','السيارة'],['dep','التأمين','n'],['ded','الاستقطاعات','n'],['refund','مردود للمستأجر','n'],['pay','مستحق من المستأجر','n'],['statusL','الحالة']],rows:st.map(x=>Object.assign({statusL:(ST[x.status]||ST.draft)[0]},x)),tot:['dep','ded','refund','pay'],wide:true};
+ if(T==='owners'){const names=[...new Set(st.map(x=>x.owner))].sort((a,b)=>a.localeCompare(b,'ar'));const rows=names.map(n=>{const g=st.filter(x=>x.owner===n);return{owner:n,phone:(g.find(x=>x.phone)||{}).phone||'',n:g.length,due:sumK(g,'ownerDue'),paidAmt:g.filter(x=>x.paid).reduce((t,x)=>t+x.ownerDue,0),rem:g.filter(x=>!x.paid).reduce((t,x)=>t+x.ownerDue,0),comm:sumK(g,'comm'),miss:g.some(x=>x.pend)}});
+  return{title:'مستحقات أصحاب السيارات',cols:[['owner','مالك السيارة'],['phoneF','رقم الواتساب'],['n','عدد الريكوستات','c'],['comm','عمولة Innvii','n'],['due','إجمالي المستحق','n'],['paidAmt','تم تحويله','n'],['rem','المتبقي','n']],rows:rows.map(x=>Object.assign({phoneF:fmtPhone(x.phone)},x)),tot:['n','comm','due','paidAmt','rem'],note:rows.some(x=>x.miss)?'بعض الريكوستات بدون نسبة عمولة — مستحقاتها من الكيلومترات والتأخير غير محسوبة.':''}}
+ if(T==='company')return{title:'أرباح الشركة من التسويات',cols:[['date','التاريخ','d'],['order','الحجز'],['renter','المستأجر'],['owner','المالك'],['ded','الاستقطاعات','n'],['ownerDue','للمالك','n'],['tip','إكرامية المندوب (تُرحَّل للتسليم والاستلام)','n'],['comm','عمولة الكيلومترات والتأخير','n'],['other','مصروفات أخرى','n'],['profit','ربح الشركة','n']],rows:st,tot:['ded','ownerDue','tip','comm','other','profit'],wide:true,note:'ربح الشركة من التسويات = الاستقطاعات − مستحق المالك. إكرامية المندوب تُخصم من مصروفات التسليم والاستلام وتُسلَّم للمندوب.'};
+ if(T==='ops'){const rows=opsRowsRP().map(x=>({date:x.date,order:x.order,renter:x.renter,revD:x.c.rD,revP:x.c.rP,rev:x.c.rev,exp:x.c.exp,net:x.c.net}));return{title:'أرباح التسليم والاستلام',cols:[['date','التاريخ','d'],['order','الريكوست'],['renter','المستأجر'],['revD','إيراد التسليم','n'],['revP','إيراد الاستلام','n'],['exp','المصروفات','n'],['net','الربح','n']],rows,tot:['revD','revP','exp','net']}}
+ if(T==='items'){const m={};for(const x of st)for(const r of x.o.rows){const k=r.key;if(!K[k])continue;m[k]=m[k]||{label:K[k][0],n:0,amt:0,own:0};m[k].n++;m[k].amt+=r.amt;m[k].own+=r.v}
+  const rows=ORDER.filter(k=>m[k]).map(k=>Object.assign(m[k],{co:m[k].amt-m[k].own,way:OWNL[OWN[k]||'none']}));return{title:'تحليل بنود الاستقطاع',cols:[['label','البند'],['way','نصيب المالك'],['n','عدد المرات','c'],['amt','إجمالي المحصّل','n'],['own','للملاك','n'],['co','للشركة / المندوب','n']],rows,tot:['n','amt','own','co']}}
+ // overview
+ const ops=opsRowsRP(),opsNet=ops.reduce((t,x)=>t+x.c.net,0),all=Store.list.map(s0=>{const s=merge(blank(),clone(s0));return{st:s.status,date:String(s.info.start||'').slice(0,10)||s.info.issue||''}}).filter(x=>rpIn(x.date));
+ const k=[['عدد التسويات المعتمدة',st.length,'c'],['إجمالي التأمينات',sumK(st,'dep')],['إجمالي الاستقطاعات',sumK(st,'ded')],['مردود للمستأجرين',sumK(st,'refund')],['مستحق من مستأجرين',sumK(st,'pay')],['مستحقات الملاك',sumK(st,'ownerDue')],['محوّل للملاك',st.filter(x=>x.paid).reduce((t,x)=>t+x.ownerDue,0)],['متبقي للملاك',st.filter(x=>!x.paid).reduce((t,x)=>t+x.ownerDue,0)],['إكراميات المندوبين (ضمن مصروفات التسليم والاستلام)',sumK(st,'tip')],['ربح الشركة من التسويات',sumK(st,'profit')],['ربح التسليم والاستلام',opsNet],['إجمالي ربح الشركة',sumK(st,'profit')+opsNet,'b']];
+ const cnt=Object.keys(ST).map(sk=>[ST[sk][0],all.filter(x=>x.st===sk).length]).filter(x=>x[1]);
+ return{title:'الملخص العام',kpis:k,counts:cnt}}
+function rpVal(c,x){const v=x[c[0]];if(c[2]==='n')return fmtS(v||0);if(c[2]==='c')return String(v||0);if(c[2]==='d')return fd(v);return esc(v??'')}
+function renderReports(){if(!RP.month)RP.month=curMonth();
+ $('#view').innerHTML=`<div class="hl"><h1>التقارير<small>من التسويات المعتمدة — التاريخ حسب تاريخ بداية الريكوست</small></h1><button class="btn y" data-act="rppdf">طباعة التقرير (PDF)</button></div>
+ <div class="card"><div class="bar" style="margin-top:0">${RTYPES.map(([k,l])=>`<button class="btn sm ${RP.type===k?'p':'g'}" data-act="rptype" data-k="${k}">${l}</button>`).join('')}</div>
+ <div class="fs" style="margin-top:14px"><div class="f"><label for="rpm">المدة</label><select id="rpm" data-rp="mode"><option value="month"${RP.mode==='month'?' selected':''}>شهر كامل</option><option value="range"${RP.mode==='range'?' selected':''}>فترة محددة</option><option value="all"${RP.mode==='all'?' selected':''}>الكل</option></select></div>
+ ${RP.mode==='month'?`<div class="f"><label for="rpmo">الشهر</label><input id="rpmo" type="month" data-rp="month" value="${esc(RP.month)}"></div>`:''}${RP.mode==='range'?`<div class="f"><label for="rpf">من تاريخ</label><input id="rpf" type="date" data-rp="from" value="${esc(RP.from)}"></div><div class="f"><label for="rpt">إلى تاريخ</label><input id="rpt" type="date" data-rp="to" value="${esc(RP.to)}"></div>`:''}</div></div><div id="rpOut"></div>`;drawReport()}
+function drawReport(){const el=$('#rpOut');if(!el)return;const d=rpBuild();
+ if(d.kpis){el.innerHTML=`<div class="card"><h2>${d.title} — ${rpPeriod()}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${d.kpis.map(([l,v,t])=>`<div class="card" style="margin:0;padding:14px;${t==='b'?'background:var(--y);border-color:var(--y)':''}"><div class="hint" style="${t==='b'?'color:#111':''}">${l}</div><div class="num" style="font-size:22px;font-weight:700">${t==='c'?v:fmtS(v)}</div></div>`).join('')}</div>
+  ${d.counts.length?`<h3 style="margin-top:16px">حالات التسويات في الفترة (كل التسويات)</h3><div class="bar">${d.counts.map(([l,n])=>`<span class="chip">${l}: <b>${n}</b></span>`).join('')}</div>`:''}<p class="hint" style="margin-top:12px">ربح الشركة من التسويات = الاستقطاعات − مستحقات الملاك. إكراميات المندوبين تُخصم من مصروفات التسليم والاستلام وتُسلَّم للمندوب. (الأرقام بين قوسين = خسارة)</p></div>`;return}
+ if(!d.rows.length){el.innerHTML=`<div class="card empty">لا توجد بيانات في ${rpPeriod()}.</div>`;return}
+ el.innerHTML=`<div class="card"><h2>${d.title} — ${rpPeriod()}</h2>${d.note?`<p class="hint">${d.note}</p>`:''}<div class="scroll"><table class="t" style="min-width:${d.wide?1000:600}px"><thead><tr>${d.cols.map(c=>`<th${c[2]==='n'||c[2]==='c'?' class="n"':''}>${c[1]}</th>`).join('')}</tr></thead><tbody>${d.rows.map(x=>`<tr${x.id?` class="click" data-act="open" data-id="${esc(x.id)}"`:''}>${d.cols.map(c=>`<td${c[2]==='n'||c[2]==='c'?' class="n"':''}>${rpVal(c,x)}</td>`).join('')}</tr>`).join('')}
+  <tr class="b" style="background:var(--y)">${d.cols.map((c,i)=>`<td${c[2]==='n'||c[2]==='c'?' class="n"':''}>${i===0?'الإجمالي ('+d.rows.length+')':d.tot.includes(c[0])?(c[2]==='c'?sumK(d.rows,c[0]):fmtS(sumK(d.rows,c[0]))):''}</td>`).join('')}</tr></tbody></table></div></div>`}
+function reportSheetHTML(){const d=rpBuild(),logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`,wide=!!d.wide;
+ const th=n=>`style="text-align:${n?'left':'right'};padding:6px 4px;border-bottom:1.5px solid #111;font-size:11px;color:#333"`,td=n=>`style="padding:6px 4px;border-bottom:1px solid #e3e3e3;font-size:11.5px;${n?'text-align:left;white-space:nowrap':''}"${n?' dir="ltr"':''}`;
+ let body='';
+ if(d.kpis)body=`<div class="sh-sec">${d.kpis.map(([l,v,t])=>`<div class="sh-row${t==='b'?' tot':''}" data-b><div class="l">${l}</div><div class="a" dir="ltr">${t==='c'?v:fmtS(v)}</div></div>`).join('')}</div>${d.counts.length?`<div class="sh-sec"><div class="sh-h" data-b><span>حالات التسويات</span></div>${d.counts.map(([l,n])=>`<div class="sh-row" data-b><div class="l">${l}</div><div class="a">${n}</div></div>`).join('')}</div>`:''}`;
+ else body=`${d.note?`<p data-b style="font-size:12px;color:#555;margin:14px 0 0">${d.note}</p>`:''}<table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr data-b>${d.cols.map(c=>`<th ${th(c[2]==='n'||c[2]==='c')}>${c[1]}</th>`).join('')}</tr></thead><tbody>${d.rows.map(x=>`<tr data-b>${d.cols.map(c=>`<td ${td(c[2]==='n'||c[2]==='c')}>${rpVal(c,x)}</td>`).join('')}</tr>`).join('')||`<tr><td>لا توجد بيانات</td></tr>`}
+  <tr data-b style="background:#fff5d1;font-weight:700">${d.cols.map((c,i)=>`<td ${td(c[2]==='n'||c[2]==='c')}>${i===0?'الإجمالي ('+d.rows.length+')':d.tot.includes(c[0])?(c[2]==='c'?sumK(d.rows,c[0]):fmtS(sumK(d.rows,c[0]))):''}</td>`).join('')}</tr></tbody></table>`;
+ return`<div class="sheet" dir="rtl"${wide?' style="width:1123px;padding:40px 44px 30px"':''}><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>Innvii | ${d.title}</h1><div class="sub">${rpPeriod()} · تاريخ الطباعة ${fd(iso(new Date()))}</div></div></div>${body}<div class="sh-ft" data-b><span>تقرير داخلي — من التسويات المعتمدة</span><span dir="ltr">innvii-rent.com</span></div></div>`}
+
+/* ---------- courier custody ---------- */
+const CXC={renter:{fuel:'بنزين (توصيل محافظات)',toll:'كارتات مطار / طريق',trans:'مواصلات',other:'مصروف آخر'},owner:{fuel:'بنزين للسيارة',wash:'غسيل السيارة',other:'مصروف آخر'}};
+const CXT={d:'تسليم',p:'استلام'};
+const ODO=[['ownOut','استلام السيارة من المالك'],['rOut','تسليم السيارة للمستأجر'],['rIn','استلام السيارة من المستأجر'],['ownIn','تسليم السيارة للمالك']];
+const CIMG={},CILOAD=new Set();
+async function cimgGet(id){if(!id)return null;if(CIMG[id])return CIMG[id];try{if(Store.db){const d=await Store.db.doc('cimg/'+id).get();if(d.exists)CIMG[id]=d.data().data}else{const v=lsGet('innvii_cimg_'+id);if(v)CIMG[id]=v}}catch(e){}return CIMG[id]||null}
+function cxOdo(order){const o=normO(order),r={};if(!o)return r;(Store.cexp||[]).filter(d=>normO(d.order)===o).sort((a,b)=>(a.at||0)-(b.at||0)).forEach(d=>{for(const[k] of ODO){const v=(d.odo||{})[k];if(v&&(String(v.km||'').trim()||v.img))r[k]=Object.assign({doc:d.id,by:d.name||cxName(d.by)},v)}});return r}
+async function cxLoadOdo(order){await Promise.all(Object.values(cxOdo(order)).map(v=>cimgGet(v.img)))}
+function cxPrefill(){if(isLocked()||Store.role==='courier')return;const od=cxOdo(S.info.order);let ch=false;if(od.rOut&&String(S.km.out).trim()===''&&String(od.rOut.km||'').trim()){S.km.out=String(od.rOut.km).trim();ch=true}if(od.rIn&&String(S.km.in).trim()===''&&String(od.rIn.km||'').trim()){S.km.in=String(od.rIn.km).trim();ch=true}if(ch)dirty=true}
+function odoBox(){const od=cxOdo(S.info.order),ks=ODO.filter(([k])=>od[k]);if(!ks.length)return'';const miss=ks.map(([k])=>od[k].img).filter(id=>id&&!CIMG[id]&&!CILOAD.has(id));if(miss.length){miss.forEach(id=>CILOAD.add(id));Promise.all(miss.map(cimgGet)).then(()=>{const a=document.activeElement;if(view==='editor'&&step===2&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()})}
+ const cur={rOut:S.km.out,rIn:S.km.in};
+ return`<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><div class="hint" style="margin-bottom:6px"><b>قراءات العداد من المندوب</b> — قراءة «التسليم للمستأجر» و«الاستلام من المستأجر» بتتنقل لخانات الحساب فوق. لو فيه خطأ عدّل الخانة فوق — تعديلك هو اللي بيتحسب.</div><div style="display:flex;flex-wrap:wrap;gap:12px">${ks.map(([k,l])=>{const v=od[k],src=CIMG[v.img],c=cur[k],diff=c!=null&&String(c).trim()!==''&&num(c)!==num(v.km);return`<div class="f" style="min-width:170px;flex:1;border:1px solid var(--line);border-radius:12px;padding:10px"><label>${l} — ${esc(v.by||'')}</label><div dir="ltr" style="font-weight:700;text-align:end">${fmtN(num(v.km))} km</div>${diff?`<span class="hint" style="color:var(--red)">المحتسب في التسوية: ${fmtN(num(c))} km</span>`:''}${src&&/^data:image\//.test(src)?`<div class="th" style="margin-top:6px;cursor:zoom-in" data-act="ciview" data-id="${esc(v.img)}"><img src="${src}" alt=""></div>`:v.img?'<div class="th doc">…</div>':''}</div>`}).join('')}</div><div class="bar">${[...new Set(ks.map(([k])=>od[k].doc))].map(id=>{const d=(Store.cexp||[]).find(z=>z.id===id);return d?`<button class="btn sm g" data-act="cxfix" data-id="${esc(id)}">تعديل تسجيل ${esc(d.name||cxName(d.by))}</button>`:''}).join('')}</div></div>`}
+function cxFixDlg(id){const d=(Store.cexp||[]).find(z=>z.id===id);if(!d)return;const w=clone(d);w.rows=Object.assign({fuel:{},toll:{},trans:{}},w.rows||{});w.owner=Object.assign({fuel:'',wash:''},w.owner||{});w.extra=w.extra||[];w.odo=w.odo||{};
+ const inp=(p,v)=>`<input data-fx="${p}" inputmode="decimal" dir="ltr" value="${esc(v??'')}" style="text-align:end;width:100%;box-sizing:border-box;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px">`;
+ modal(`<h3 style="margin-top:0">تعديل تسجيل المندوب ${esc(d.name||cxName(d.by))} — حجز ${esc(d.order)}</h3><p class="hint">التعديل بيغيّر رصيد عهدة المندوب وبيتسجل باسمك، وبعده المندوب مش هيقدر يعدّل أو يحذف التسجيل ده.${d.editedBy?' آخر تعديل: '+esc(d.editedBy):''}</p>
+ <div class="scroll"><table class="t"><thead><tr><th>البند</th><th>تسليم</th><th>استلام</th></tr></thead><tbody>${[['fuel','بنزين (توصيل محافظات)'],['toll','كارتات'],['trans','مواصلات']].map(([k,l])=>`<tr><td>${l}</td><td>${inp(`rows.${k}.d`,w.rows[k].d)}</td><td>${inp(`rows.${k}.p`,w.rows[k].p)}</td></tr>`).join('')}${w.extra.map((x,i)=>`<tr><td>${esc(x.desc||'مصروف آخر')}</td><td>${inp(`extra.${i}.d`,x.d)}</td><td>${inp(`extra.${i}.p`,x.p)}</td></tr>`).join('')}</tbody></table></div>
+ <div class="fs" style="margin-top:10px"><div class="f"><label>بنزين للسيارة (على المالك)</label>${inp('owner.fuel',w.owner.fuel)}</div><div class="f"><label>غسيل السيارة (على المالك)</label>${inp('owner.wash',w.owner.wash)}</div>${ODO.filter(([k])=>w.odo[k]).map(([k,l])=>`<div class="f"><label>عداد: ${l}</label>${inp(`odo.${k}.km`,w.odo[k].km)}</div>`).join('')}</div>
+ <div class="bar"><button class="btn y" id="fxOk">حفظ التعديل</button><button class="btn g" data-act="close">إلغاء</button></div>`,true);
+ $('#mbox').querySelectorAll('[data-fx]').forEach(el=>el.oninput=()=>setP(w,el.dataset.fx,cleanNum(el.value)));
+ $('#fxOk').onclick=async()=>{w.editedBy=Store.uid||'';w.editedAt=Date.now();$('#fxOk').disabled=true;try{await Store.putCx(w);closeModal();toast('تم تعديل تسجيل المندوب');if(view==='editor')render();else cxRefresh(true)}catch(x){$('#fxOk').disabled=false;toast(x&&x.code==='permission-denied'?'لا توجد صلاحية — حدّث قواعد الحماية':'تعذر الحفظ')}}}
+const normO=v=>String(v||'').replace(/[\s#]/g,'').toUpperCase();
+const cxAmt=x=>RND(P(x&&x.amount));
+const cxLbl=x=>((CXC[x.side]||{})[x.cat]||'مصروف')+(x.desc?' — '+x.desc:'');
+function oOrder(o){return(typeof S!=='undefined'&&S&&o===S.ops)?(S.info||{}).order:(o&&o.order)}
+function cxEntries(d){if(!d)return[];if(!d.rows&&!d.owner&&!d.extra)return[Object.assign({},d,{doc:d.id})];const out=[],base={doc:d.id,by:d.by,name:d.name,order:d.order,date:d.date,at:d.at};
+ for(const k of ['fuel','toll','trans']){const r=(d.rows||{})[k]||{};for(const t of ['d','p']){const a=RND(P(r[t]));if(a)out.push(Object.assign({},base,{side:'renter',cat:k,task:t,amount:String(a/100)}))}}
+ (d.extra||[]).forEach(x=>{for(const t of ['d','p']){const a=RND(P(x[t]));if(a)out.push(Object.assign({},base,{side:'renter',cat:'other',task:t,desc:String(x.desc||'').trim(),amount:String(a/100)}))}});
+ for(const k of ['fuel','wash']){const a=RND(P((d.owner||{})[k]));if(a)out.push(Object.assign({},base,{side:'owner',cat:k,task:'',amount:String(a/100)}))}
+ return out}
+const cxAll=()=>(Store.cexp||[]).flatMap(cxEntries);
+const cxDocTot=d=>cxEntries(d).reduce((t,e)=>t+cxAmt(e),0);
+function cxFor(order,side){const o=normO(order);if(!o)return[];return cxAll().filter(x=>normO(x.order)===o&&(!side||x.side===side))}
+function cxCell(order,k,t){return cxFor(order,'renter').filter(e=>e.cat===k&&e.task===t).reduce((s,e)=>s+cxAmt(e),0)}
+function cxOther(order){return cxFor(order,'renter').filter(e=>!['fuel','toll','trans'].includes(e.cat))}
+function cxName(em){return((FB.roles&&FB.roles.names)||{})[em]||String(em||'').split('@')[0]}
+function couriers(){const s=new Set(Object.entries((FB.roles&&FB.roles.emails)||{}).filter(([e,r])=>r==='courier').map(([e])=>e));(Store.cexp||[]).forEach(x=>s.add(x.by));(Store.cust||[]).forEach(x=>s.add(x.courier));return[...s].filter(Boolean).sort((a,b)=>cxName(a).localeCompare(cxName(b),'ar'))}
+function cxBal(em){const c=(Store.cust||[]).filter(x=>x.courier===em),docs=(Store.cexp||[]).filter(x=>x.by===em),e=docs.flatMap(cxEntries);const got=c.reduce((t,x)=>t+RND(P(x.amount))*(x.type==='ret'?-1:1),0),spent=e.reduce((t,x)=>t+cxAmt(x),0);const last=c.filter(x=>x.type!=='ret').sort((a,b)=>(b.at||0)-(a.at||0))[0]||null;const since=last?e.filter(x=>(x.at||0)>=(last.at||0)).reduce((t,x)=>t+cxAmt(x),0):spent;return{got,spent,bal:got-spent,last,since,c,e,docs}}
+function cxRefresh(force){if(Store.role==='courier'){const a=document.activeElement;if(!force&&a&&a.closest&&a.closest('#view')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;if(view==='courier')renderCourier();return}regBadge();if(view==='register')renderRegTable();else if(view==='custody')drawCust();else if(view==='ops')drawOps();else if(view==='owners')drawOwners();else if(view==='reports')drawReport()}
+let CX=null,CU={sel:'',month:''};
+const cxBlank=()=>({odo:Object.fromEntries(ODO.map(([k])=>[k,{km:'',img:''}])),odoImg:{},odoDel:[],order:'',date:iso(new Date()),rows:{fuel:{d:'',p:''},toll:{d:'',p:''},trans:{d:'',p:''}},extra:[],owner:{fuel:'',wash:''},notes:'',imgs:[],edit:null});
+const cxInp=(p,ph)=>`<input data-cx="${p}" inputmode="decimal" dir="ltr" style="text-align:end;width:100%;min-width:0;box-sizing:border-box;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px;background:#fff" value="${esc(getP(CX,p)??'')}" placeholder="${ph||'0'}">`;
+function cxCalc(){const d={id:'_',by:Store.uid,order:CX.order,rows:CX.rows,extra:CX.extra,owner:CX.owner};const e=cxEntries(d),r=e.filter(x=>x.side==='renter').reduce((t,x)=>t+cxAmt(x),0),o=e.filter(x=>x.side==='owner').reduce((t,x)=>t+cxAmt(x),0);return{r,o,t:r+o}}
+function cxTot(){const el=$('#cxTot');if(!el)return;const c=cxCalc(),b=cxBal(Store.uid),old=CX.edit?cxDocTot((Store.cexp||[]).find(x=>x.id===CX.edit)):0,after=b.bal+old-c.t;el.innerHTML=`على المستأجر: <b>${fmt(c.r)}</b> · على المالك: <b>${fmt(c.o)}</b><br><b>يُخصم من العهدة: ${fmt(c.t)} EGP</b> · الرصيد بعد الحفظ: <b style="color:${after<0?'var(--red)':'var(--grn)'}" dir="ltr">${fmtS(after)}</b>`}
+function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
+ const docs=b.docs.slice().sort((p,q)=>(q.at||0)-(p.at||0));
+ const mv=[...b.c.map(x=>({t:'c',x})),...docs.map(x=>({t:'d',x}))].sort((p,q)=>String(q.x.date).localeCompare(String(p.x.date))||(q.x.at||0)-(p.x.at||0)).slice(0,80);
+ $('#view').innerHTML=`<div class="hl"><h1>عهدة المندوب: <span style="background:var(--y);color:#111;padding:2px 14px;border-radius:10px;white-space:nowrap">${esc(cxName(em))}</span></h1></div>
+ ${Store.cxErr==='permission-denied'?'<div class="msg e">لا توجد صلاحية للوصول للعهدة — اطلب من المسؤول تحديث قواعد الحماية.</div>':''}
+ <div class="card" style="background:#111;color:#fff;border-color:#111"><div style="color:#bbb;font-size:14px">رصيد العهدة الحالي</div><div dir="ltr" style="text-align:right;font-size:34px;font-weight:800;color:${b.bal<0?'#ff7b7b':'var(--y)'}">${fmtS(b.bal)} <span style="font-size:16px">EGP</span></div><div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:14px"><span>العهدة المستلمة: <b dir="ltr">${fmt(b.got)}</b></span><span>المصروف: <b dir="ltr">${fmt(b.spent)}</b></span>${b.last?`<span>آخر تجديد: ${fd(b.last.date)} (${fmt(RND(P(b.last.amount)))})</span>`:''}</div></div>
+ <div class="card"><h2>${CX.edit?'تعديل مصروفات ريكوست':'مصروفات ريكوست جديد'}</h2>${CX.edit?'<div class="msg w">بتعدّل ورقة محفوظة — الحفظ يستبدلها.</div>':''}
+ <div class="fs"><div class="f"><label for="cxo">رقم الحجز <span class="req">*</span></label><input id="cxo" data-cx="order" dir="ltr" value="${esc(CX.order)}"></div><div class="f"><label for="cxd">تاريخ بداية الريكوست</label><input id="cxd" type="date" data-cx="date" value="${esc(CX.date)}"></div></div>
+ <h3 style="margin:18px 0 4px">قراءات عداد الكيلومتر</h3><p class="hint">في كل مرحلة بتعملها: اكتب قراءة العداد وارفع صورة واضحة للعداد. سيب المراحل اللي ماعملتهاش فاضية.</p>
+ <div class="fs">${ODO.map(([k,l])=>{const v=CX.odo[k]||{},src=CX.odoImg[k]||CIMG[v.img];return`<div class="f" style="border:1px solid var(--line);border-radius:12px;padding:10px"><label>${l}</label><input data-cx="odo.${k}.km" inputmode="numeric" dir="ltr" placeholder="قراءة العداد (كم)" value="${esc(v.km||'')}" style="text-align:end">${src&&/^data:image\//.test(src)?`<div class="th" style="margin-top:6px"><img src="${src}" alt=""><button data-act="cxodox" data-k="${k}" aria-label="حذف الصورة">×</button></div>`:`<label class="btn sm g" style="margin-top:6px">+ صورة العداد<input type="file" accept="image/*" capture="environment" data-cxodo="${k}" hidden></label>`}</div>`}).join('')}</div>
+ <h3 style="margin:18px 0 4px">على المستأجر — مصاريف التسليم والاستلام</h3><p class="hint">اترك أي خانة فارغة إن لم توجد.</p>
+ <div class="scroll"><table class="t" style="min-width:0;width:100%;table-layout:fixed"><colgroup><col style="width:34%"><col><col><col style="width:48px"></colgroup><thead><tr><th>البند</th><th>تسليم</th><th>استلام</th><th></th></tr></thead><tbody>
+ ${OPSR.filter(([k])=>k!=='tip').map(([k,l])=>`<tr><td>${esc(l)}</td><td>${cxInp(`rows.${k}.d`)}</td><td>${cxInp(`rows.${k}.p`)}</td><td></td></tr>`).join('')}
+ ${CX.extra.map((x,i)=>`<tr><td><input data-cx="extra.${i}.desc" placeholder="وصف المصروف" style="box-sizing:border-box;min-width:0;width:100%;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px" value="${esc(x.desc||'')}"></td><td>${cxInp(`extra.${i}.d`)}</td><td>${cxInp(`extra.${i}.p`)}</td><td><button class="x" data-act="cxexdel" data-i="${i}" aria-label="حذف">×</button></td></tr>`).join('')}
+ </tbody></table></div><div class="bar"><button class="btn sm g" data-act="cxexadd">+ مصروف آخر</button></div>
+ <h3 style="margin:18px 0 4px">على مالك السيارة — يُخصم من مستحقاته قبل التحويل</h3>
+ <div class="fs"><div class="f"><label>بنزين للسيارة (EGP)</label>${cxInp('owner.fuel')}</div><div class="f"><label>غسيل السيارة (EGP)</label>${cxInp('owner.wash')}</div></div>
+ <div class="fs one" style="margin-top:12px"><div class="f"><label for="cxn">ملاحظات</label><textarea id="cxn" data-cx="notes" style="min-height:70px">${esc(CX.notes||'')}</textarea></div></div>
+ <div class="att" style="margin-top:10px">${(CX.imgs||[]).map((im,i)=>`<div class="th"><img src="${im}" alt=""><button data-act="cximgx" data-i="${i}" aria-label="حذف الصورة">×</button></div>`).join('')}${(CX.imgs||[]).length<3?`<label class="btn sm g">+ صورة إيصال<input type="file" accept="image/*" multiple id="cxf" hidden></label>`:''}</div>
+ <div class="calc" id="cxTot" style="margin-top:12px"></div>
+ <div class="bar"><button class="btn y" data-act="cxsave">${CX.edit?'حفظ التعديل':'حفظ وخصم من العهدة'}</button>${CX.edit?'<button class="btn g" data-act="cxcancel">إلغاء التعديل</button>':''}</div>
+ <p class="hint">المبالغ بتظهر عند الحسابات في نفس خانات الريكوست، والمحاسب بيكمّل المبلغ المحصّل والإكرامية. تقدر تعدّل أو تحذف خلال 24 ساعة من الحفظ.</p></div>
+ <div class="card"><h2>حركات العهدة</h2>${mv.length?`<div class="scroll"><table class="t"><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${mv.map(m=>{if(m.t==='c')return`<tr><td>${fd(m.x.date)}</td><td><b>${m.x.type==='ret'?'استرداد من العهدة':'تجديد عهدة'}</b>${m.x.note?` <span class="hint">${esc(m.x.note)}</span>`:''}</td><td class="n" style="color:${m.x.type==='ret'?'var(--red)':'var(--grn)'};font-weight:700">${m.x.type==='ret'?'−':'+'}${fmt(RND(P(m.x.amount)))}</td><td></td></tr>`;const e=cxEntries(m.x),r=e.filter(z=>z.side==='renter').reduce((t,z)=>t+cxAmt(z),0),o=e.filter(z=>z.side==='owner').reduce((t,z)=>t+cxAmt(z),0),ok=!m.x.editedBy&&Date.now()-(m.x.at||0)<86400000;return`<tr><td>${fd(m.x.date)}</td><td>حجز <b dir="ltr">${esc(m.x.order)}</b><div class="hint">${r?'على المستأجر '+fmt(r):''}${r&&o?' · ':''}${o?'على المالك '+fmt(o):''}${m.x.odo&&Object.keys(m.x.odo).length?' · قراءات العداد':''}${m.x.editedBy?' · عدّلته الحسابات':''}</div></td><td class="n">−${fmt(r+o)}</td><td>${ok?`<div class="bar" style="margin:0;flex-wrap:nowrap"><button class="btn sm g" data-act="cxedit" data-id="${esc(m.x.id)}">تعديل</button><button class="x" data-act="cxdel" data-id="${esc(m.x.id)}" aria-label="حذف">×</button></div>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">لا توجد حركات بعد.</p>'}</div>`;cxTot()}
+function cxRowHTML(k,l,inp){const o=S.info.order,c=t=>{const v=cxCell(o,k,t);return v?`<div style="text-align:end;font-weight:700;padding:0 10px" dir="ltr">${fmt(v)}</div><div class="hint" style="text-align:end;padding:0 10px">من المندوب</div>`:inp(`ops.rows.${k}.${t}`)};return`<tr><td>${esc(l)}</td><td>${c('d')}</td><td>${c('p')}</td><td></td></tr>`}
+function cxEditorList(){const l=cxFor(S.info.order);if(!l.length)return'';const docs=[...new Set(l.map(e=>e.doc))].map(id=>(Store.cexp||[]).find(d=>d.id===id)).filter(Boolean);const oth=l.filter(e=>e.side==='renter'&&e.cat==='other'),own=l.filter(e=>e.side==='owner');
+ return`<div class="msg o" style="margin-top:12px">سجّل المندوب ${[...new Set(docs.map(d=>esc(d.name||cxName(d.by))))].join('، ')} مصروفات لهذا الحجز — ظاهرة في الجدول بعلامة «من المندوب» ومخصومة من عهدته. كمّل الخانات الفاضية والمبلغ المحصّل والإكرامية. ${docs.map(d=>`<button class="btn sm g" data-act="cxfix" data-id="${esc(d.id)}">تعديل تسجيل ${esc(d.name||cxName(d.by))}${d.editedBy?' (معدّل)':''}</button>`).join(' ')}${docs.some(d=>(d.imgs||[]).length||d.img)?` ${docs.filter(d=>(d.imgs||[]).length||d.img).map(d=>`<button class="btn sm g" data-act="cximg" data-id="${esc(d.id)}">إيصالات ${esc(d.name||cxName(d.by))}</button>`).join(' ')}`:''}${docs.some(d=>String(d.notes||'').trim())?`<div style="margin-top:6px">ملاحظات المندوب: ${docs.map(d=>esc(d.notes||'')).filter(Boolean).join(' / ')}</div>`:''}</div>
+ ${oth.length?`<div class="scroll"><table class="t"><tbody>${oth.map(e=>`<tr><td>${esc(cxLbl(e))} <span class="hint">من المندوب</span></td><td class="n">${e.task==='d'?fmt(cxAmt(e)):'—'}</td><td class="n">${e.task==='p'?fmt(cxAmt(e)):'—'}</td></tr>`).join('')}</tbody></table></div>`:''}
+ ${own.length?`<div class="hint" style="margin-top:6px">على المالك (تُخصم من مستحقاته): ${own.map(e=>esc(CXC.owner[e.cat]||'مصروف')+' '+fmt(cxAmt(e))).join(' · ')}</div>`:''}`}
+function renderCust(){$('#view').innerHTML=`<div class="hl"><h1>عُهد المناديب<small>العهدة المستلمة والمصروف منها ورصيد كل مندوب — المصروف على المستأجر يظهر في خانات التسليم والاستلام، وعلى المالك يُخصم من مستحقاته</small></h1></div><div id="cuT"></div>`;drawCust()}
+function drawCust(){const el=$('#cuT');if(!el)return;
+ if(Store.cxErr==='permission-denied'){el.innerHTML='<div class="msg e">قسم العُهد يحتاج تحديث قواعد الحماية في Firebase — من «الإعدادات» اضغط «نسخ قواعد الحماية المحدّثة» والصقها في Firebase ثم Publish.</div>';return}
+ const L=couriers();if(!L.length){el.innerHTML='<div class="card"><p class="hint">لا يوجد مناديب بعد. أضف المندوب من «الإعدادات» ← المستخدمون والصلاحيات، واختر صلاحية «مندوب».</p></div>';return}
+ const rows=L.map(em=>Object.assign({em},cxBal(em))),tot=k=>rows.reduce((t,x)=>t+x[k],0),sum=a=>a.reduce((t,e)=>t+cxAmt(e),0);
+ let h=`<div class="card"><div class="scroll"><table class="t" style="min-width:720px"><thead><tr><th>المندوب</th><th class="n">العهدة المستلمة</th><th class="n">المصروف</th><th class="n">الرصيد الحالي</th><th>آخر تجديد</th><th></th></tr></thead><tbody>${rows.map(x=>`<tr${CU.sel===x.em?' style="background:#fff8d6"':''}><td><b>${esc(cxName(x.em))}</b><div class="hint" dir="ltr">${esc(x.em)}</div></td><td class="n">${fmt(x.got)}</td><td class="n">${fmt(x.spent)}</td><td class="n" style="font-weight:700;color:${x.bal<0?'var(--red)':'inherit'}">${fmtS(x.bal)}</td><td>${x.last?fd(x.last.date)+' — '+fmt(RND(P(x.last.amount))):'—'}</td><td><div class="bar" style="margin:0;flex-wrap:nowrap"><button class="btn sm g" data-act="cusel" data-e="${esc(x.em)}">${CU.sel===x.em?'إخفاء البنود':'البنود'}</button><button class="btn sm y" data-act="curenew" data-e="${esc(x.em)}">تجديد العهدة</button></div></td></tr>`).join('')}<tr class="b"><td>الإجمالي</td><td class="n">${fmt(tot('got'))}</td><td class="n">${fmt(tot('spent'))}</td><td class="n">${fmtS(tot('bal'))}</td><td colspan="2"></td></tr></tbody></table></div></div>`;
+ const x=CU.sel&&rows.find(r=>r.em===CU.sel);
+ if(x){const inM=d=>!CU.month||String(d||'').slice(0,7)===CU.month,srt=(a,b)=>String(b.date).localeCompare(String(a.date))||(b.at||0)-(a.at||0);const ex=x.e.filter(e=>inM(e.date)).sort(srt),cu=x.c.filter(c=>inM(c.date)).sort(srt),hasImg=id=>{const d=(Store.cexp||[]).find(z=>z.id===id);return d&&((d.imgs||[]).length||d.img)};
+  h+=`<div class="card"><h2>${esc(cxName(x.em))} — البنود المخصومة من العهدة</h2><div class="fs"><div class="f"><label for="cum">الشهر (فارغ = الكل)</label><input id="cum" type="month" data-cu="month" value="${esc(CU.month)}"></div></div>
+  <div class="kv" style="margin:12px 0"><span>على المستأجرين (التسليم والاستلام)</span><b dir="ltr">${fmt(sum(ex.filter(e=>e.side!=='owner')))}</b><span>على الملاك</span><b dir="ltr">${fmt(sum(ex.filter(e=>e.side==='owner')))}</b><span>إجمالي المصروف${CU.month?' في الشهر':''}</span><b dir="ltr">${fmt(sum(ex))}</b><span>المصروف منذ آخر تجديد</span><b dir="ltr">${fmt(x.since)}</b></div>
+  ${ex.length?`<div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>التاريخ</th><th>الحجز</th><th>على حساب</th><th>البند</th><th>المهمة</th><th class="n">المبلغ</th><th>الإيصال</th><th></th></tr></thead><tbody>${ex.map(e=>`<tr><td>${fd(e.date)}</td><td dir="ltr">${esc(e.order)}</td><td>${e.side==='owner'?'المالك':'المستأجر'}</td><td>${esc(cxLbl(e))}</td><td>${CXT[e.task]||'—'}</td><td class="n">${fmt(cxAmt(e))}</td><td>${hasImg(e.doc)?`<button class="btn sm g" data-act="cximg" data-id="${esc(e.doc)}">عرض</button>`:'—'}</td><td><button class="x" data-act="cxdel" data-id="${esc(e.doc)}" aria-label="حذف ورقة الحجز">×</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">لا توجد مصروفات في هذه الفترة.</p>'}
+  <h3 style="margin-top:18px">تجديدات العهدة</h3>${cu.length?`<div class="scroll"><table class="t"><thead><tr><th>التاريخ</th><th>النوع</th><th class="n">المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${cu.map(c=>`<tr><td>${fd(c.date)}</td><td>${c.type==='ret'?'استرداد من المندوب':'تجديد / إضافة'}</td><td class="n" style="color:${c.type==='ret'?'var(--red)':'var(--grn)'}">${c.type==='ret'?'−':'+'}${fmt(RND(P(c.amount)))}</td><td>${esc(c.note||'')}</td><td><button class="x" data-act="cudel" data-id="${esc(c.id)}" aria-label="حذف">×</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">لا توجد حركات في هذه الفترة.</p>'}</div>`}
+ el.innerHTML=h}
+function cuRenewDlg(em){const b=cxBal(em);modal(`<h3 style="margin-top:0">تجديد عهدة ${esc(cxName(em))}</h3><div class="kv"><span>الرصيد الحالي</span><b dir="ltr">${fmtS(b.bal)}</b><span>المصروف منذ آخر تجديد</span><b dir="ltr">${fmt(b.since)}</b></div>
+ <div class="fs" style="margin-top:12px"><div class="f"><label for="cuk">النوع</label><select id="cuk"><option value="add">تجديد / إضافة للعهدة</option><option value="ret">استرداد نقدية من المندوب</option></select></div><div class="f"><label for="cua">المبلغ (EGP)</label><input id="cua" inputmode="decimal" dir="ltr" value="${b.since?b.since/100:''}"></div><div class="f"><label for="cud">التاريخ</label><input id="cud" type="date" value="${iso(new Date())}"></div></div>
+ <div class="fs one" style="margin-top:10px"><div class="f"><label for="cun">ملاحظة</label><input id="cun"></div></div><p class="hint" id="cuh" style="font-weight:600"></p><div class="bar"><button class="btn y" id="cuOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+ const upd=()=>{const a=RND(P($('#cua').value))*($('#cuk').value==='ret'?-1:1);$('#cuh').textContent='رصيد العهدة بعد الحفظ: '+fmtS(b.bal+a)+' EGP'};$('#cua').oninput=upd;$('#cuk').onchange=upd;upd();
+ $('#cuOk').onclick=async()=>{const a=RND(P($('#cua').value));if(!(a>0)){toast('اكتب المبلغ');return}const doc={id:'CU-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),courier:em,type:$('#cuk').value,amount:String(a/100),date:$('#cud').value||iso(new Date()),note:$('#cun').value.trim(),by:Store.uid||'',at:Date.now()};closeModal();try{await Store.putCust(doc);toast('تم — رصيد العهدة الجديد '+fmtS(cxBal(em).bal)+' جنيه');drawCust()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية — حدّث قواعد الحماية':'تعذر الحفظ')}}}
+
+/* ---------- settings ---------- */
+function renderSettings(){setTimeout(checkInstall,0);$('#view').innerHTML=`<div class="hl"><h1>الإعدادات</h1></div>
+ <div class="card"><h2>شعار Innvii الرسمي</h2><p class="hint">ارفع الشعار الرسمي (PNG بخلفية شفافة أو بيضاء). يظهر في رأس التقرير. لا يبتكر النظام شعارًا بديلًا؛ بدون شعار يُكتب اسم Innvii نصًا.</p>
+ <div class="logo-pv" style="margin-top:12px">${/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:'<span class="hint">لم يتم رفع شعار.</span>'}<label class="btn y">رفع الشعار<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" id="logoUp" hidden></label>${SET.logo?'<button class="btn r sm" data-act="rmlogo">إزالة</button>':''}</div></div>
+ <div class="card"><h2>رابط تقييم التجربة</h2><div class="fs one" style="margin-top:0"><div class="f"><label for="rate">رابط التقييم (مثلًا رابط تقييم Google)</label><input id="rate" dir="ltr" value="${esc(SET.rateUrl||'')}" placeholder="https://g.page/r/..."><span class="hint">يُضاف في رسالة واتساب للمستأجر. لو تركته فارغًا، تطلب الرسالة تقييمًا من 1 إلى 5 بالرد.</span></div></div></div>
+ <div class="card"><h2>لون العلامة</h2><div class="fs"><div class="f"><label for="clr">الأصفر الخاص بـ Innvii</label><input type="color" id="clr" value="${esc(SET.color||'#FFC800')}" style="padding:4px;height:48px"></div></div><p class="hint" style="margin-top:8px">عدّله ليطابق كود اللون الرسمي في دليل العلامة.</p></div>
+ <div class="card"><h2>تثبيت البرنامج على الكمبيوتر</h2><p class="hint">يعمل كبرنامج مستقل بنافذة وأيقونة خاصة على ويندوز وماك، بنفس البيانات المحفوظة. التثبيت متاح من تطبيق Claude للكمبيوتر.</p><div class="bar" id="instBox"><span class="hint">جارٍ التحقق…</span></div></div>
+ ${fbCard()}<div class="card"><h2>الحفظ والصلاحيات</h2><div class="kv"><span>طريقة الحفظ</span><b>${Store.mode==='firebase'?'قاعدة البيانات المشتركة (Firebase)':Store.mode==='cloud'?'قاعدة بيانات النظام (خاصة بمن تشاركه النظام)':'هذا المتصفح على هذا الجهاز فقط — صدّر نسخة احتياطية بانتظام'}</b><span>صلاحية الاعتماد</span><b>${Store.canApprove?'متاحة':'غير متاحة (إعداد فقط)'}</b></div></div>
+ <div class="card"><h2>اختبار النظام</h2><p class="hint">يشغّل حالات الاختبار الأربع ويتحقق من الحسابات وإخفاء البنود الفارغة في التقرير.</p><div class="bar"><button class="btn g" data-act="selftest">تشغيل الاختبارات</button></div><div id="stOut"></div></div>`}
+async function checkInstall(){const box=$('#instBox');if(!box)return;const d=await use('desktop');let st=null;try{st=d&&d.install?await d.install.state():null}catch(e){}
+ if(d&&d.fs){box.innerHTML='<div class="msg o">البرنامج مثبّت ويعمل الآن كتطبيق على الكمبيوتر.</div>';return}
+ if(st==='available'){box.innerHTML='<button class="btn y" data-act="install">تثبيت كبرنامج على الكمبيوتر</button>';return}
+ if(!window.claude){box.closest('.card').style.display='none';return}
+ box.innerHTML='<p class="hint">التثبيت غير متاح من هذا العرض. افتح النظام من تطبيق Claude على الكمبيوتر (ويندوز أو ماك) ثم ادخل الإعدادات واضغط «تثبيت».</p>'}
+
+/* ---------- self test ---------- */
+function selfTest(){const mk=f=>{const t=blank();t.info.order='T-1';t.info.renter='اختبار';t.info.deposit='20000';f(t);return t};
+ const cases=[['الحالة 1: غسيل + مخالفة',mk(t=>{t.wash=[{desc:'',amount:'350'}];t.fines=[{date:'',type:'',amount:'600',notes:''}]}),95000,1905000,'refund',['wash','fine']],
+ ['الحالة 2: تحمل حادث + توقف',mk(t=>{t.acc=[Object.assign(clone(TPL.acc),{excess:'15000',dtDays:'10',dtRate:'1000'})]}),2500000,-500000,'pay',['excess','down']],
+ ['الحالة 3: بدون استقطاعات',mk(()=>{}),0,2000000,'refund',[]],
+ ['الحالة 4: صافي صفر',mk(t=>{t.damage=[{desc:'',amount:'20000'}]}),2000000,0,'even',['damage']]];
+ const out=cases.map(([n,s,g,net,st,keys])=>{const r=calc(s),h=reportHTML(s,'ar'),d=document.createElement('div');d.innerHTML=h;
+  const shown=[...d.querySelectorAll('.sh-row[data-k]')].map(e=>e.dataset.k).filter(k=>!['dep','cr','disc'].includes(k)&&!k.startsWith('sum'));
+  const okRows=shown.length===keys.length&&keys.every(k=>shown.includes(k));const noZero=!/(^|[^\d,.])0(\s|<)/.test(d.textContent.replace(/\s+/g,' '))||st==='even';
+  const okNone=keys.length?!d.querySelector('.sh-none'):!!d.querySelector('.sh-none');
+  const pass=r.gross===g&&r.net===net&&r.state===st&&okRows&&okNone;
+  return`<tr><td>${n}</td><td class="n">${fmt(r.gross)}</td><td class="n">${fmt(Math.abs(r.net))}</td><td>${NETL[r.state][0]}</td><td>${shown.map(k=>K[k][0]).join('، ')||'—'}</td><td>${pass?'✔ ناجح':'✘ فشل'}</td></tr>`}).join('');
+ $('#stOut').innerHTML=`<div class="scroll" style="margin-top:12px"><table class="t"><thead><tr><th>الحالة</th><th class="n">الاستقطاعات</th><th class="n">الصافي</th><th>النتيجة</th><th>البنود الظاهرة في التقرير</th><th>الاختبار</th></tr></thead><tbody>${out}</tbody></table></div>`}
+
+/* ---------- export ---------- */
+async function libs(){for(let i=0;i<100&&!(window.html2canvas&&window.jspdf);i++)await new Promise(r=>setTimeout(r,100));if(!(window.html2canvas&&window.jspdf))throw new Error('libs')}
+async function capture(html){await libs();try{await document.fonts.ready}catch(e){}const host=$('#cap');host.innerHTML=html;const el=host.firstElementChild;
+ await Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+ const canvas=await window.html2canvas(el,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:false});
+ const breaks=[...el.querySelectorAll('[data-b]')].map(b=>{let y=0,n=b;while(n&&n!==el){y+=n.offsetTop;n=n.offsetParent}return(y+b.offsetHeight)*2});host.innerHTML='';return{canvas,breaks}}
+function toPDF({canvas,breaks},land){const{jsPDF}=window.jspdf;const pdf=new jsPDF({unit:'pt',format:'a4',compress:true,orientation:land?'landscape':'portrait'});const W=canvas.width,pageH=Math.floor(land?W*210/297:W*297/210),PW=land?841.89:595.28,mg=Math.round(W*0.05);let y=0,first=true;
+ while(y<canvas.height-4){const top=first?0:mg,avail=pageH-top-mg;let end=Math.min(canvas.height,y+avail);if(end<canvas.height){const c=breaks.filter(b=>b>y+avail*0.3&&b<=end);if(c.length)end=Math.max(...c)}
+  const pc=document.createElement('canvas');pc.width=W;pc.height=pageH;const ctx=pc.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,pageH);ctx.drawImage(canvas,0,y,W,end-y,0,top,W,end-y);
+  if(!first)pdf.addPage();pdf.addImage(pc.toDataURL('image/jpeg',0.93),'JPEG',0,0,PW,PW*pageH/W);y=end;first=false}
+ return pdf.output('blob')}
+async function saveFile(name,blob,fallbackImg){if(!window.claude){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('تم تحميل الملف');return}
+ if(!DL)DL=await use('downloads');
+ if(DL){try{await DL.save({filename:name,data:blob});toast('تم تجهيز الملف للتحميل');return}catch(e){const c=e&&e.code;if(c==='declined'){toast('تم إلغاء التحميل');return}if(c==='rate_limited'){toast('انتظر لحظة ثم أعد المحاولة');return}}}
+ if(fallbackImg){const u=URL.createObjectURL(blob);modal(`<h3 style="margin-top:0">الصورة جاهزة</h3><p class="hint">التحميل المباشر غير متاح في هذا العرض. اضغط مطولًا على الصورة (أو زر الفأرة الأيمن) واختر «حفظ الصورة».</p><img src="${u}" style="width:100%;border:1px solid #ddd;border-radius:8px;margin-top:10px" alt=""><div class="bar"><button class="btn p" data-act="close">إغلاق</button></div>`,true)}
+ else modal(`<h3 style="margin-top:0">التحميل غير متاح هنا</h3><p>لا يسمح هذا العرض بتحميل الملفات. افتح النظام من متصفح الكمبيوتر أو من claude.ai ثم أعد المحاولة، أو استخدم «تحميل PNG».</p><div class="bar"><button class="btn p" data-act="close">حسنًا</button></div>`)}
+const fname=(ext,suf='')=>`Innvii-Settlement-${String(S.info.order||'').replace(/[^\w-]/g,'')||'draft'}${suf}.${ext}`;
+async function doExport(kind){if(!LOCKED.includes(S.status)){toast('لا يمكن التصدير قبل اعتماد المراجع');return}const r=calc(S);if(r.err.length&&!await confirmDlg('توجد أخطاء في التسوية لم تُصلح بعد. هل تريد المتابعة في التصدير؟','متابعة'))return;
+ toast('جارٍ تجهيز الملف…');try{
+  if(kind==='accpdf'){const c=await capture(reportHTML(S,S.lang,{mode:'acc'}));return saveFile(fname('pdf','-accident'),toPDF(c))}
+  const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc}));
+  if(kind==='png'){const b=await new Promise(res=>c.canvas.toBlob(res,'image/png'));return saveFile(fname('png'),b,true)}
+  await saveFile(fname('pdf',kind==='print'?'-A4':''),toPDF(c));if(kind==='print')toast('افتح ملف PDF واطبعه على ورق A4')}
+ catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال وأعد المحاولة':'تعذر إنشاء الملف')}}
+
+/* ---------- actions ---------- */
+async function freeId(){let id=nextId();if(Store.db){for(let k=0;k<30;k++){let ex=false;try{const d=await Store.db.doc('settlements/'+id).get();ex=!!d.exists}catch(e){break}if(!ex)break;const m=/^(STL-\d{4}-)(\d+)$/.exec(id);id=m[1]+String(+m[2]+1).padStart(4,'0')}}return id}
+async function doSave(silent){if(!S.id){S.id=await freeId();S.created=Date.now();S.log=S.log||[];S.log.unshift({at:Date.now(),by:Store.uid||'',a:'created'})}else if(dirty&&!((S.log||[]).length&&Date.now()-S.log[S.log.length-1].at<3000))log('saved');S.updated=Date.now();
+ try{for(const id of PEND){if(ATT[id])await Store.putAtt(id,Object.assign({sid:S.id},ATT[id]))}PEND.clear();for(const id of DELQ)await Store.delAtt(id);DELQ.clear();
+  await Store.put(S);
+  try{const oc=opsCalc(S.ops);if(oc.any||oc.tS||evIds(S.ops).length||S.ops.owner||S.ops.ownerPhone||String(S.ops.comm).trim()||Store.opsList.some(x=>x.id===S.id)){const I=S.info;const od=Object.assign(clone(S.ops),{id:S.id,order:String(I.order||'').trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),date:String(I.start||'').slice(0,10)||S.ops.date||I.issue||'',stTip:oc.tS||'',updated:Date.now(),by:Store.uid||''});const cur=Store.opsList.find(x=>x.id===S.id);if(cur&&cur.ownerPay)od.ownerPay=cur.ownerPay;else delete od.ownerPay;if(od.ownerPay)S.ops.ownerPay=od.ownerPay;else delete S.ops.ownerPay;await Store.putOps(od)}}catch(e){toast(e&&e.code==='permission-denied'?'تم حفظ التسوية، لكن قسم التسليم والاستلام لم يُحفظ — حدّث قواعد الحماية من الإعدادات':'تعذر حفظ بيانات التسليم والاستلام');dirty=false;render();return true}
+  dirty=false;lsDel('innvii_draft');if(!silent)toast('تم حفظ التسوية');render();return true}
+ catch(e){if(e&&e.code==='permission-denied'){toast('ليست لديك صلاحية لهذا الإجراء — ربما اعتمد المراجع التسوية. افتحها من السجل مجددًا.');return false}toast(e&&(e.code==='quota'||e.code==='quota_exceeded')?'مساحة الحفظ ممتلئة — احذف مرفقات أو تسويات قديمة أو صدّر نسخة احتياطية':'تعذر الحفظ — أعد المحاولة');return false}}
+async function guard(){if(!dirty)return true;return new Promise(res=>{modal(`<h3 style="margin:0 0 6px">التسوية المفتوحة فيها تعديلات لم تُحفظ</h3><p class="hint" style="margin:0 0 12px">${esc(S.info.order?'حجز '+S.info.order:'تسوية جديدة')} — احفظ قبل الانتقال حتى لا تضيع التعديلات.</p><div class="bar"><button class="btn y" id="gS">حفظ ثم متابعة</button><button class="btn r" id="gD">متابعة بدون حفظ</button><button class="btn g" id="gC">إلغاء</button></div>`);
+ $('#gS').onclick=async()=>{closeModal();res(await doSave(true))};$('#gD').onclick=()=>{closeModal();dirty=false;lsDel('innvii_draft');res(true)};$('#gC').onclick=()=>{closeModal();res(false)}})}
+async function guardOld(){if(!dirty)return true;return confirmDlg('توجد تعديلات غير محفوظة على التسوية الحالية. هل تريد تجاهلها؟','تجاهل التعديلات',true)}
+async function openS(id){const s=Store.list.find(x=>x.id===id);if(!s)return;if(!await guard())return;S=merge(blank(),clone(s));S.ops=merge(blankOps(),clone(Store.opsList.find(x=>x.id===id)||{}));dirty=false;waEdited=false;PEND.clear();DELQ.clear();
+ const ids=S.acc.flatMap(a=>a.files||[]).concat(S.fines.flatMap(f=>f.files||[])).concat(evIds(S.ops)).concat(S.transfer.receipt?[S.transfer.receipt]:[]).filter(i=>!ATT[i]);for(const i of ids){const a=await Store.getAtt(i);if(a)ATT[i]=a}await cxLoadOdo(S.info.order);
+ view='editor';step=LOCKED.includes(S.status)?4:1;render()}
+function compress(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{if(!/^image\//.test(file.type)||file.type==='image/svg+xml'){res(fr.result);return}
+ const img=new Image();img.onload=()=>{let q=0.78,max=1400,out;for(let k=0;k<5;k++){const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<230000)break;max*=0.8;q-=0.08}res(out)};img.onerror=rej;img.src=fr.result};fr.readAsDataURL(file)})}
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+ if(a==='cxexadd'){CX.extra.push({desc:'',d:'',p:''});renderCourier();return}
+ if(a==='cxexdel'){CX.extra.splice(+b.dataset.i,1);renderCourier();return}
+ if(a==='cximgx'){CX.imgs.splice(+b.dataset.i,1);renderCourier();return}
+ if(a==='cxodox'){const k=b.dataset.k;delete CX.odoImg[k];if(CX.odo[k].img){CX.odoDel.push(CX.odo[k].img);CX.odo[k].img=''}renderCourier();return}
+ if(a==='ciview'){const s=CIMG[b.dataset.id];if(s&&/^data:image\//.test(s))modal(`<img src="${s}" alt="" style="max-width:100%;border-radius:10px"><div class="bar"><button class="btn p" data-act="close">إغلاق</button></div>`,true);return}
+ if(a==='cxfix'){cxFixDlg(b.dataset.id);return}
+ if(a==='cxcancel'){CX=cxBlank();renderCourier();return}
+ if(a==='cxedit'){const d=(Store.cexp||[]).find(z=>z.id===b.dataset.id);if(!d)return;const bl=cxBlank();CX=Object.assign(bl,{order:d.order||'',date:d.date||bl.date,rows:Object.assign(bl.rows,clone(d.rows||{})),extra:clone(d.extra||[]),owner:Object.assign(bl.owner,clone(d.owner||{})),notes:d.notes||'',odo:Object.assign(bl.odo,clone(d.odo||{})),imgs:clone(d.imgs||(d.img?[d.img]:[])).filter(im=>/^data:image\//.test(im)),edit:d.id});await Promise.all(Object.values(CX.odo).map(v=>cimgGet(v.img)));renderCourier();window.scrollTo(0,0);return}
+ if(a==='cxsave'){const o=String(CX.order).trim(),c=cxCalc();if(!o){toast('اكتب رقم الحجز');return}const odoK=ODO.filter(([k])=>String((CX.odo[k]||{}).km||'').trim()!==''||CX.odoImg[k]||(CX.odo[k]||{}).img);for(const[k,l] of odoK){const v=CX.odo[k]||{};if(String(v.km||'').trim()===''){toast('اكتب قراءة العداد — '+l);return}if(!CX.odoImg[k]&&!v.img){toast('ارفع صورة العداد — '+l);return}}if(!(c.t>0)&&!odoK.length){toast('اكتب مبلغ مصروف أو قراءة عداد واحدة على الأقل');return}if(CX.extra.some(x=>(RND(P(x.d))||RND(P(x.p)))&&!String(x.desc||'').trim())){toast('اكتب وصف «المصروف الآخر»');return}
+  const old=CX.edit?(Store.cexp||[]).find(z=>z.id===CX.edit):null;
+  const doc={id:'CX-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:Store.uid||'',name:cxName(Store.uid),order:o,date:CX.date||iso(new Date()),rows:clone(CX.rows),extra:CX.extra.filter(x=>RND(P(x.d))||RND(P(x.p))).map(x=>({desc:String(x.desc).trim(),d:x.d,p:x.p})),owner:clone(CX.owner),notes:String(CX.notes||'').trim(),imgs:CX.imgs||[],odo:{},at:old?(old.at||Date.now()):Date.now()};
+  b.disabled=true;try{for(const[k] of odoK){const v=CX.odo[k];let img=v.img||'';if(CX.odoImg[k]){img='CI-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await Store.putCimg(img,{by:Store.uid||'',order:o,data:CX.odoImg[k],at:Date.now()});CIMG[img]=CX.odoImg[k];if(v.img)CX.odoDel.push(v.img)}doc.odo[k]={km:String(v.km).trim(),img}}if(old)await Store.delCx(old.id);try{await Store.putCx(doc)}catch(x){if(old)try{await Store.putCx(old)}catch(y){}throw x}for(const id of CX.odoDel||[])Store.delCimg(id);CX=cxBlank();toast(c.t?'تم الحفظ — خُصم '+fmt(c.t)+' جنيه من العهدة':'تم حفظ قراءات العداد');renderCourier()}catch(x){b.disabled=false;toast(x&&x.code==='permission-denied'?(old?'انتهت مدة التعديل (24 ساعة) — كلم الحسابات':'لا توجد صلاحية — اطلب من المسؤول تحديث قواعد الحماية'):'تعذر الحفظ — تحقق من الاتصال')}return}
+ if(a==='cxdel'){const x=(Store.cexp||[]).find(z=>z.id===b.dataset.id);if(!x)return;if(!await confirmDlg(`حذف مصروفات الحجز ${x.order} (${fmt(cxDocTot(x))} جنيه)؟ سيرجع المبلغ لرصيد العهدة.`,'حذف',true))return;try{await Store.delCx(x.id);for(const v of Object.values(x.odo||{}))if(v&&v.img)Store.delCimg(v.img);toast('تم الحذف');if(CX&&CX.edit===x.id)CX=cxBlank();cxRefresh(true)}catch(y){toast(y&&y.code==='permission-denied'?'انتهت مدة الحذف (24 ساعة)':'تعذر الحذف')}return}
+ if(a==='cximg'){const x=(Store.cexp||[]).find(z=>z.id===b.dataset.id);const ims=x?(x.imgs||(x.img?[x.img]:[])):[];if(ims.length)modal(`${ims.filter(im=>/^data:image\//.test(im)).map(im=>`<img src="${im}" alt="" style="max-width:100%;border-radius:10px;margin-bottom:8px">`).join('')}<div class="bar"><button class="btn p" data-act="close">إغلاق</button></div>`,true);return}
+ if(a==='cusel'){CU.sel=CU.sel===b.dataset.e?'':b.dataset.e;drawCust();return}
+ if(a==='curenew'){cuRenewDlg(b.dataset.e);return}
+ if(a==='cudel'){const x=(Store.cust||[]).find(z=>z.id===b.dataset.id);if(!x)return;if(!await confirmDlg(`حذف حركة العهدة (${fmt(RND(P(x.amount)))} جنيه)؟`,'حذف',true))return;try{await Store.delCust(x.id);drawCust()}catch(y){toast('تعذر الحذف')}return}
+ if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
+ if(a==='close'){closeModal();return}
+ if(a==='step'){step=+b.dataset.s;render();scrollTo(0,0);return}
+ if(a==='view'){view=b.dataset.v;render();return}
+ if(a==='new'){if(!await guard())return;S=blank();dirty=false;waEdited=false;PEND.clear();DELQ.clear();lsDel('innvii_draft');view='editor';step=1;render();return}
+ if(a==='add'){const k=b.dataset.k;S[k].push(clone(TPL[k]));dirty=true;render();return}
+ if(a==='del'){const k=b.dataset.k,i=+b.dataset.i;if(k==='fines')(S.fines[i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)});if(k==='acc'){if(!await confirmDlg('حذف هذا الحادث وكل مرفقاته؟','حذف',true))return;(S.acc[i].files||[]).forEach(id=>{PEND.delete(id);DELQ.add(id)})}S[k].splice(i,1);dirty=true;render();return}
+ if(a==='rmev'){const k=b.dataset.k,id=b.dataset.id;S.ops.ev[k]=(S.ops.ev[k]||[]).filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
+ if(a==='evshare'){await evShare(b.dataset.kind,b.dataset.who);return}
+ if(a==='rmfatt'){const i=+b.dataset.i,id=b.dataset.id;S.fines[i].files=(S.fines[i].files||[]).filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
+ if(a==='rmatt'){const i=+b.dataset.i,id=b.dataset.id;S.acc[i].files=S.acc[i].files.filter(x=>x!==id);PEND.delete(id);DELQ.add(id);dirty=true;render();return}
+ if(a==='save'){await doSave();return}
+ if(a==='rptype'){RP.type=b.dataset.k;renderReports();return}
+ if(a==='rppdf'){const d=rpBuild();await exportInternal(reportSheetHTML(),`Innvii-Report-${RP.type}-${RP.mode==='month'?(RP.month||curMonth()):RP.mode}.pdf`,!!d.wide);return}
+ if(a==='ownsend'){await ownSend(b.dataset.b,b.dataset.id);return}
+ if(a==='ownpay'){const x=ownerData().rows.find(y=>y.id===b.dataset.id);if(x)ownPayDlg([x.id],`${x.owner} — حجز ${x.order} — ${fmt(x.due)} EGP`);return}
+ if(a==='ownpayall'){const g=ownerData().groups.find(y=>y.n===b.dataset.n);if(!g)return;const ids=g.g.filter(x=>!x.pay).map(x=>x.id);ownPayDlg(ids,`${g.n} — ${ids.length} ريكوست — ${fmt(g.due-g.paid)} EGP`);return}
+ if(a==='ownunpay'){if(!await confirmDlg('إلغاء تسجيل التحويل لهذا الريكوست؟','إلغاء التحويل',true))return;const cur=Store.opsList.find(x=>x.id===b.dataset.id);if(cur){const n=clone(cur);delete n.ownerPay;try{await Store.putOps(n);drawOwners()}catch(e){toast('تعذر الحفظ')}}return}
+ if(a==='ownpdf'){await exportInternal(ownerReportHTML(),`Innvii-Owner-Dues-${iso(new Date())}.pdf`);return}
+ if(a==='addop'){S.ops.extra.push({desc:'',d:'',p:''});dirty=true;render();return}
+ if(a==='delop'){S.ops.extra.splice(+b.dataset.i,1);dirty=true;render();return}
+ if(a==='opsform'){await exportInternal(opsFormHTML(),`Innvii-Delivery-${String(S.info.order||'').replace(/[^\w-]/g,'')||'request'}.pdf`);return}
+ if(a==='opspdf'){await exportInternal(opsReportHTML(),`Innvii-Delivery-Report-${iso(new Date())}.pdf`,true);return}
+ if(a==='ofmonth'){OF.month=curMonth();OF.from='';OF.to='';renderOps();return}
+ if(a==='ofclear'){OF.month='';OF.from='';OF.to='';OF.q='';OF._init=1;renderOps();return}
+ if(a==='rulescopy'){const t=RULES(FB.roles.admin);try{await navigator.clipboard.writeText(t);toast('تم نسخ قواعد الحماية — الصقها في Firebase واضغط Publish')}catch(x){modal(`<h3 style="margin-top:0">قواعد الحماية</h3><textarea style="width:100%;min-height:300px;font-size:12px" dir="ltr" readonly>${esc(t)}</textarea><div class="bar"><button class="btn p" data-act="close">إغلاق</button></div>`,true)}return}
+ if(a==='return'){modal(`<h3 style="margin-top:0">إعادة التسوية للمحاسب</h3><div class="f"><label for="rnote">سبب الإعادة / المطلوب تعديله</label><textarea id="rnote" style="min-height:110px"></textarea></div><div class="bar"><button class="btn r" id="rOk">إعادة للتعديل</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+  $('#rOk').onclick=async()=>{const n=$('#rnote').value.trim();if(!n){toast('اكتب سبب الإعادة');return}closeModal();S.status='returned';S.reviewNote=n;S.reviewed=false;log('returned',{note:n});dirty=true;await doSave(true);toast('تمت إعادة التسوية للمحاسب')};return}
+ if(a==='logout'){try{await FB.auth.signOut()}catch(x){}location.reload();return}
+ if(a==='fbdisc'){if(!await confirmDlg('فصل هذا الجهاز عن قاعدة البيانات المشتركة؟ البيانات المشتركة لن تُحذف.','فصل'))return;try{await FB.auth.signOut()}catch(x){}lsDel('innvii_fb');location.reload();return}
+ if(a==='fbrules'){const em=($('#fbAdm').value||'').trim().toLowerCase();if(!/^[^@\s'"]+@[^@\s'"]+\.[^@\s'"]+$/.test(em)){toast('اكتب بريد المسؤول بشكل صحيح');return}const t=RULES(em);try{await navigator.clipboard.writeText(t);toast('تم نسخ قواعد الحماية')}catch(x){modal(`<h3 style="margin-top:0">قواعد الحماية</h3><textarea style="width:100%;min-height:300px;font-size:12px" dir="ltr" readonly>${esc(t)}</textarea><div class="bar"><button class="btn p" data-act="close">إغلاق</button></div>`,true)}return}
+ if(a==='fbsave'){const c=parseCfg($('#fbTxt').value);if(!c){toast('لم أتعرف على الإعدادات — انسخ كتلة firebaseConfig كاملة');return}lsSet('innvii_fb',c);location.reload();return}
+ if(a==='uadd'){const em=($('#uE').value||'').trim().toLowerCase(),pw=$('#uP').value,rl=$('#uR').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('اكتب بريدًا صحيحًا');return}
+  try{if(pw){const sec=firebase.apps.find(x=>x.name==='sec')||firebase.initializeApp(fbCfg(),'sec');try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(x){if(!/email-already-in-use/.test(x.code||''))throw x}try{await sec.auth().signOut()}catch(x){}}
+   const r2=clone(FB.roles);r2.emails=r2.emails||{};r2.emails[em]=rl;{const nm=(($('#uN')||{}).value||'').trim();if(nm){r2.names=r2.names||{};r2.names[em]=nm}}await FB.db.doc('config/roles').set(r2);FB.roles=r2;toast('تمت إضافة '+em);renderSettings()}catch(x){toast(authErr(x))}return}
+ if(a==='uedit'){const old=b.dataset.e,R=FB.roles||{},rl0=(R.emails||{})[old],nm0=(R.names||{})[old]||'';
+  modal(`<h3 style="margin-top:0">تعديل المستخدم</h3><div class="fs"><div class="f"><label for="ueE">البريد الإلكتروني</label><input id="ueE" type="email" dir="ltr" value="${esc(old)}"></div><div class="f"><label for="ueN">اسم الموظف</label><input id="ueN" value="${esc(nm0)}"></div><div class="f"><label for="ueR">الصلاحية</label><select id="ueR">${['accountant','reviewer','courier'].map(k=>`<option value="${k}"${k===rl0?' selected':''}>${ROLE[k]}</option>`).join('')}</select></div><div class="f"><label for="ueP">كلمة مرور للبريد الجديد</label><input id="ueP" type="text" dir="ltr" placeholder="مطلوبة فقط لو غيّرت البريد"></div></div><p class="hint">لو غيّرت البريد: يُنشأ حساب دخول بالبريد الجديد وكلمة المرور دي، ويتنقل له الاسم والصلاحية${rl0==='courier'?' وكل حركات العهدة':''}، والبريد القديم يتشال من النظام.</p><div class="bar"><button class="btn y" id="ueOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+  $('#ueOk').onclick=async()=>{const em=$('#ueE').value.trim().toLowerCase(),nm=$('#ueN').value.trim(),rl=$('#ueR').value,pw=$('#ueP').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('اكتب بريدًا صحيحًا');return}if(em===String(R.admin||'').toLowerCase()){toast('ده بريد المسؤول');return}if(em!==old&&(R.emails||{})[em]){toast('البريد ده مضاف بالفعل');return}
+   const ch=em!==old;if(ch&&pw&&pw.length<6){toast('كلمة المرور 6 أحرف على الأقل');return}
+   $('#ueOk').disabled=true;try{if(ch&&pw){const sec=firebase.apps.find(x=>x.name==='sec')||firebase.initializeApp(fbCfg(),'sec');try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(x){if(!/email-already-in-use/.test(x.code||''))throw x}try{await sec.auth().signOut()}catch(x){}}
+    const r2=clone(R);r2.emails=r2.emails||{};r2.names=r2.names||{};if(ch){delete r2.emails[old];delete r2.names[old]}r2.emails[em]=rl;if(nm)r2.names[em]=nm;else delete r2.names[em];
+    await FB.db.doc('config/roles').set(r2);FB.roles=r2;
+    if(ch){let n=0;for(const d of (Store.cexp||[]).filter(x=>x.by===old)){await Store.putCx(Object.assign(clone(d),{by:em,name:nm||d.name}));n++}for(const c of (Store.cust||[]).filter(x=>x.courier===old)){await Store.putCust(Object.assign(clone(c),{courier:em}));n++}}
+    closeModal();toast(ch?(pw?'تم تعديل البريد':'تم تعديل البريد — لو الحساب الجديد مالوش كلمة مرور، استخدم «نسيت كلمة المرور»'):'تم الحفظ');renderSettings()}catch(x){$('#ueOk').disabled=false;toast(authErr(x))}};return}
+ if(a==='udel'){const em=b.dataset.e;if(!await confirmDlg(`إزالة صلاحيات ${em}؟ لن يستطيع الدخول للنظام.`,'إزالة',true))return;const r2=clone(FB.roles);delete r2.emails[em];try{await FB.db.doc('config/roles').set(r2);FB.roles=r2;renderSettings()}catch(x){toast('تعذر الحفظ')}return}
+ if(a==='migrate'){const L=lsGet('innvii_stl')||[];if(!await confirmDlg(`رفع ${L.length} تسوية من هذا الجهاز إلى القاعدة المشتركة؟ التسويات المعتمدة ستُرفع كمسودات لإعادة مراجعتها${Store.canApprove?' (إلا إذا كنت مراجعًا)':''}.`,'رفع'))return;let n=0;
+  for(const x of L){try{const o=merge(blank(),clone(x));if(Store.list.some(y=>y.id===o.id))o.id=nextId();if(!Store.canApprove&&LOCKED.includes(o.status))o.status='draft';const ids=o.acc.flatMap(q=>q.files||[]).concat(o.fines.flatMap(q=>q.files||[])).concat(o.transfer.receipt?[o.transfer.receipt]:[]);
+   for(const id of ids){let v=null;try{v=await IDB.op('readonly',q=>q.get(id))}catch(e){}v=v||lsGet('innvii_att_'+id);if(v)await Store.putAtt(id,v)}await Store.put(o);n++}catch(e){}}
+  if(n===L.length)lsSet('innvii_stl',[]);toast(`تم رفع ${n} من ${L.length}`);renderSettings();return}
+ if(a==='dlrc'){const f=ATT[S.transfer.receipt];if(!f)return;const [hd,b64]=f.data.split(',');const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const blob=new Blob([u8],{type:(hd.match(/data:([^;]+)/)||[])[1]||''});const ext=(/^data:image\/(\w+)/.exec(f.data)||[])[1]||'pdf';await saveFile(`Innvii-${String(S.info.order||'').replace(/[^\w-]/g,'')||'Settlement'}-receipt.${ext==='jpeg'?'jpg':ext}`,blob,ext!=='pdf');return}
+ if(a==='rmrc'){const id=S.transfer.receipt;PEND.delete(id);DELQ.add(id);S.transfer.receipt='';dirty=true;render();return}
+ if(a==='submit'){const r=calc(S);if(r.req.length||r.err.length){toast('أكمل الحقول المطلوبة وأصلح الأخطاء أولًا');return}S.status='review';delete S.reviewNote;log('submitted');dirty=true;await doSave();toast('تم الإرسال للمراجع');return}
+ if(a==='approve'){const r=calc(S);if(r.req.length||r.err.length||!S.reviewed||!Store.canApprove)return;
+  if(!await confirmDlg(`اعتماد التسوية؟ ${NETL[r.state][0]}${r.state==='even'?'':': '+fmt(Math.abs(r.net))+' EGP'}`,'اعتماد'))return;
+  S.status='approved';S.approvedAt=Date.now();S.approvedBy=Store.uid||'';log('approved',{net:r.net});dirty=true;if(await doSave(true)){step=4;render();toast('تم اعتماد التسوية')}return}
+ if(a==='unlock'){if(!await confirmDlg('إعادة فتح التسوية المعتمدة للتعديل؟ ستعود الحالة إلى «قيد المراجعة» ويلزم اعتمادها مجددًا، ويُسجَّل ذلك في سجل التعديلات.','إعادة الفتح'))return;
+  log('reopened',{net:calc(S).net});S.status='review';S.reviewed=false;dirty=true;await doSave(true);step=2;render();return}
+ if(a==='preview'){modal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>معاينة التسوية</b><button class="btn sm g" data-act="close">إغلاق</button></div><div class="pvw" id="pvw"><div id="pv"></div></div>`,true);drawPreview();return}
+ if(['pdf','png','print','accpdf'].includes(a)){await doExport(a);return}
+ if(a==='share'){const r=calc(S);if(!LOCKED.includes(S.status)){toast('اعتمد التسوية أولًا');return}if(r.state==='refund'&&!S.transfer.receipt){toast('ارفع إيصال التحويل أولًا');return}if(dirty&&!await doSave(true))return;
+  const text=$('#wa')?$('#wa').value:waText(S,S.lang,S.waSum),fmtF=b.dataset.f;toast('جارٍ تجهيز الملف…');let blob,name;
+  try{const c=await capture(reportHTML(S,S.lang,{withAcc:S.incAcc}));if(fmtF==='png'){blob=await new Promise(res=>c.canvas.toBlob(res,'image/png'));name=fname('png')}else{blob=toPDF(c);name=fname('pdf')}}catch(e){toast(e&&e.message==='libs'?'تعذر تحميل مكتبة التصدير — تحقق من الاتصال':'تعذر إنشاء الملف');return}
+  const file=new File([blob],name,{type:fmtF==='png'?'image/png':'application/pdf'});let shared=false;
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('تم إلغاء الإرسال');return}}
+  if(!shared){try{await navigator.clipboard.writeText(text)}catch(e){}await saveFile(name,blob,fmtF==='png');const a2=$('#waLink');if(a2)window.open(a2.href,'_blank');toast('تم تحميل الملف ونسخ الرسالة — أرفق الملف في محادثة واتساب')}
+  const nst=r.state==='refund'?'refunded':(['paid','closed'].includes(S.status)?S.status:'sent');if(S.status!==nst&&LOCKED.includes(nst)){S.status=nst;log('status',{st:nst});dirty=true;await doSave(true)}return}
+ if(a==='copywa'){const t=$('#wa').value;try{await navigator.clipboard.writeText(t);toast('تم نسخ الرسالة')}catch(err){const w=$('#wa');w.focus();w.select();try{document.execCommand('copy');toast('تم نسخ الرسالة')}catch(x){toast('حدد النص وانسخه يدويًا')}}return}
+ if(a==='regen'){waEdited=false;$('#wa').value=waText(S,S.lang,S.waSum);updWaLink();return}
+ if(a==='open'){e.preventDefault();if(e.target.closest('[data-act="delS"]'))return;await openS(b.dataset.id);return}
+ if(a==='delS'){e.stopPropagation();const id=b.dataset.id;if(!await confirmDlg(`حذف تسوية الحجز ${(Store.list.find(x=>x.id===id)||{info:{}}).info.order||''} نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.`,'حذف نهائي',true))return;try{await Store.del(id);if(S.id===id){S=blank();dirty=false}toast('تم الحذف');renderRegTable()}catch(x){toast('تعذر الحذف')}return}
+ if(a==='backup'){const atts={},bids=new Set();for(const s of Store.list)for(const id of (s.acc||[]).flatMap(ac=>ac.files||[]).concat((s.fines||[]).flatMap(fi=>fi.files||[])).concat(s.transfer&&s.transfer.receipt?[s.transfer.receipt]:[]))bids.add(id);for(const o of Store.opsList){evIds(o).forEach(i=>bids.add(i));if(o.ownerPay&&o.ownerPay.receipt)bids.add(o.ownerPay.receipt)}toast('جارٍ تجهيز النسخة الاحتياطية…');const cim={};for(const dd of Store.cexp||[])for(const v of Object.values(dd.odo||{}))if(v&&v.img){const x=await cimgGet(v.img);if(x)cim[v.img]=x}for(const id of bids){const x=ATT[id]||await Store.getAtt(id);if(x)atts[id]=x}
+  const data=JSON.stringify({app:'innvii-settlements',version:1,exported:new Date().toISOString(),settings:SET,settlements:Store.list,ops:Store.opsList,cexp:Store.cexp||[],custody:Store.cust||[],cimg:cim,attachments:atts});
+  await saveFile(`innvii-settlements-backup-${iso(new Date())}.json`,new Blob([data],{type:'application/json'}));return}
+ if(a==='rmlogo'){SET.logo='';try{await Store.putSet()}catch(x){toast('تعذر الحفظ — متاح للمسؤول فقط')}render();return}
+ if(a==='selftest'){selfTest();return}
+ if(a==='install'){const ds=await use('desktop');try{await ds.install.request()}catch(x){toast('لم يكتمل التثبيت')}checkInstall();return}
+});
+
+document.addEventListener('input',e=>{const el=e.target;
+ if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();return}
+ if(el.dataset.cu){CU[el.dataset.cu]=el.value;drawCust();return}
+ if(el.dataset.flt){renderRegTable();return}
+ if(el.dataset.of){OF[el.dataset.of]=el.value;drawOps();return}
+ if(el.dataset.ow){OW[el.dataset.ow]=el.value;drawOwners();return}
+ if(el.dataset.rp){RP[el.dataset.rp]=el.value;if(el.dataset.rp==='mode')renderReports();else drawReport();return}
+
+ if(el.id==='wa'){waEdited=true;updWaLink();return}
+ if(el.id==='rate'){SET.rateUrl=el.value.trim();clearTimeout(el._t);el._t=setTimeout(()=>Store.putSet().catch(()=>toast('تعذر حفظ الرابط — متاح للمسؤول فقط')),800);return}
+ if(el.id==='clr'){SET.color=el.value;document.documentElement.style.setProperty('--y',el.value);clearTimeout(el._t);el._t=setTimeout(()=>Store.putSet().catch(()=>toast('تعذر حفظ اللون — متاح للمسؤول فقط')),600);return}
+ const p=el.dataset.p;if(!p)return;let v=el.type==='checkbox'?el.checked:el.value;
+ if(el.dataset.n){const c=cleanNum(v);if(c!==v){el.value=c;v=c}}
+ if(p==='status'){const old=S.status;if((v==='refunded'||v==='paid')&&!S.transfer.date){toast('سجّل تاريخ التحويل وطريقته أولًا');el.value=old;return}S.status=v;log('status',{st:v})}
+ setP(S,p,v);dirty=true;
+ if(['lang','incAcc','waSum'].includes(p))waEdited=false;
+ if(el.dataset.rr){render();return}
+ refresh()});
+
+document.addEventListener('change',async e=>{const el=e.target;
+ if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();return}
+ if(el.dataset.cxodo){const k=el.dataset.cxodo,f=el.files[0];if(f){try{CX.odoImg[k]=await compress(f)}catch(x){toast('تعذر قراءة الصورة')}}renderCourier();return}
+ if(el.id==='cxf'){for(const f of el.files){if((CX.imgs||[]).length>=3){toast('3 صور كحد أقصى');break}try{CX.imgs=(CX.imgs||[]).concat(await compress(f))}catch(x){toast('تعذر قراءة الصورة')}}renderCourier();return}
+ if(el.dataset.ev){const k=el.dataset.ev;S.ops.ev=S.ops.ev||{};for(const f of el.files){try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.ops.ev[k]=(S.ops.ev[k]||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الصورة')}}render();return}
+ if(el.dataset.upf!=null){const i=+el.dataset.upf;for(const f of el.files){if(f.type==='application/pdf'&&f.size>170000){toast(`الملف ${f.name} أكبر من 170KB — ارفعه كصورة (لقطة شاشة) ليظهر في التقرير`);continue}
+  try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.fines[i].files=(S.fines[i].files||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الملف '+f.name)}}render();return}
+ if(el.dataset.up!=null){const i=+el.dataset.up;for(const f of el.files){if(f.type==='application/pdf'&&f.size>170000){toast(`الملف ${f.name} أكبر من الحد المسموح (170KB) — احتفظ به خارج النظام أو ارفعه كصورة`);continue}
+  try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.acc[i].files=(S.acc[i].files||[]).concat(id);dirty=true}catch(x){toast('تعذر قراءة الملف '+f.name)}}render();return}
+ if(el.id==='rcUp'){const f=el.files[0];if(!f)return;if(f.type==='application/pdf'&&f.size>170000){toast('ملف PDF أكبر من 170KB — ارفع الإيصال كصورة');return}
+  try{const data=await compress(f);const id='att_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);if(S.transfer.receipt){PEND.delete(S.transfer.receipt);DELQ.add(S.transfer.receipt)}ATT[id]={name:f.name,type:f.type,data};PEND.add(id);S.transfer.receipt=id;log('transfer');dirty=true;render();toast('تم إرفاق الإيصال — اضغط «حفظ الحالة»')}catch(x){toast('تعذر قراءة الملف')}return}
+ if(el.id==='logoUp'){const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{if(f.type==='image/svg+xml'){SET.logo=fr.result;Store.putSet().then(render).catch(()=>toast('تعذر حفظ الشعار'));return}
+  const img=new Image();img.onload=()=>{const sc=Math.min(1,700/img.width);const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);SET.logo=c.toDataURL('image/png');Store.putSet().then(()=>{toast('تم حفظ الشعار');render()}).catch(()=>toast('تعذر حفظ الشعار'))};img.src=fr.result};fr.readAsDataURL(f);return}
+ if(el.id==='imp'){const f=el.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='innvii-settlements'||!Array.isArray(d.settlements))throw 0;
+  if(!await confirmDlg(`استيراد ${d.settlements.length} تسوية؟ التسويات التي تحمل نفس الرقم ستُستبدل.`,'استيراد'))return;
+  for(const [id,a] of Object.entries(d.attachments||{})){ATT[id]=a;await Store.putAtt(id,a)}for(const s of d.settlements)if(s&&s.id)await Store.put(merge(blank(),s));for(const o of d.ops||[])if(o&&o.id)await Store.putOps(o);for(const o of d.cexp||[])if(o&&o.id)await Store.putCx(o);for(const o of d.custody||[])if(o&&o.id)await Store.putCust(o);for(const [id,dat] of Object.entries(d.cimg||{})){CIMG[id]=dat;await Store.putCimg(id,{by:'',order:'',data:dat,at:Date.now()})}
+  if(d.settings&&d.settings.logo&&!SET.logo){SET=Object.assign(SET,d.settings);await Store.putSet()}toast('تم الاستيراد');render()}catch(x){toast('ملف النسخة الاحتياطية غير صالح')}}
+});
+document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+
+/* ---------- boot ---------- */
+render();
+Store.init().then(()=>{const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
+}

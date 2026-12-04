@@ -1,0 +1,42 @@
+# Innvii Settlement System — project guide for Claude
+
+Internal web app for Innvii (peer-to-peer car rental, Egypt) to prepare, review, approve and send
+renter deposit settlements, track delivery/pickup profit, owner payouts and courier custody.
+The owner is Sherif (founder). He is not a developer: talk to him in Egyptian Arabic, briefly, and
+explain anything he must click step by step with links.
+
+## Live system
+- Production: https://innvii-settlements.pages.dev — Cloudflare Pages deploys `main` automatically on every push (about 1 minute). Other branches get preview URLs.
+- Database and login: Firebase project `innvii-settlements` (Firestore + Email/Password auth). Config is embedded in `js/app.js` (`FB_EMBED`); a Firebase web config is public by design, security lives in the rules.
+- Admin account: innviicar@gmail.com.
+
+## Files
+- `index.html` — page shell only.
+- `js/app.js` — the whole app (vanilla JS, no build step). The pure calculation code sits between `/*CALC-START*/` and `/*CALC-END*/`; keep it free of DOM and Firebase so the tests can load it.
+- `css/app.css` — styles. Brand: yellow `#FFC800` and black; font IBM Plex Sans Arabic; RTL Arabic first.
+- `assets/` — icons and login image. `manifest.webmanifest` — home-screen install.
+- `firestore.rules` — security rules. The app also carries the same rules as the `RULES` template in `js/app.js` (Settings → "copy updated rules"). Change both together, and remember rules only take effect after they are published in the Firebase console (Firestore → Rules → Publish).
+- `tests/calc.test.mjs` — run `node --test tests/*.test.mjs` before every push. Add a test for every change to money logic.
+- `scripts/backup.mjs`, `scripts/restore.mjs`, `.github/workflows/backup.yml` — daily backup (see README).
+
+## Roles
+admin (everything + users/settings) · reviewer (approves, can edit after approval) · accountant (prepares, sends to reviewer, edits courier entries) · courier (only own custody: request expenses and odometer readings with photos; edit/delete own entries for 24 h unless staff edited them).
+
+## Business rules (do not change without Sherif)
+- All amounts are whole pounds (round to nearest; stored in piasters internally).
+- Mileage: 150 km allowed per rental day; extra km = 0.5% of the daily rate.
+- Rental day = 24 h from pickup.
+- Late return: up to 4 hours at 150 EGP/hour, a new hour counts only after more than 30 minutes; more than 4 hours = a full day at the daily rate; each full 24 h late = one day. A manual amount overrides.
+- Downtime: max 14 chargeable days in total.
+- Final deposit settlement after 14 working days (Sun–Thu).
+- Owner share: wash, fuel difference, damages, accidents, fines in full; mileage and late return after Innvii's per-owner commission (e.g. 20% or 23%); courier tip and other charges are not the owner's. Courier expenses on the owner side are deducted from owner dues.
+- Delivery/pickup: revenue minus courier expenses (tip, fuel for out-of-governorate, tolls, transport) = company profit; each request counts in the month it starts.
+- Settlements are identified by booking (request) number; the STL-… id is internal only.
+- Courier entries link to settlements by booking number (normalised: spaces and # ignored, upper case). A courier entry for a booking with no settlement shows the accountant a "new requests from couriers" list.
+- Renter message/statement: Arabic, English or both; only non-zero items; transfer receipt attached once the remaining deposit is transferred; ask for a rating.
+
+## Working rules
+- Keep the app dependency-free (CDN only: html2canvas, jsPDF, Firebase compat SDK).
+- Escape every user value with `esc()` before putting it in HTML; only render images whose data starts with `data:image/`.
+- Never commit service-account keys or other secrets; the backup key lives only in the GitHub secret `FIREBASE_SERVICE_ACCOUNT`.
+- After pushing, tell Sherif what changed in plain Arabic and whether the Firebase rules must be republished.

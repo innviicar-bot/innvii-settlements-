@@ -1,0 +1,96 @@
+// Tests for the settlement calculations (the block between /*CALC-START*/ and /*CALC-END*/ in js/app.js).
+// Run: node --test tests/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const src = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+const block = src.slice(src.indexOf('/*CALC-START*/'), src.indexOf('/*CALC-END*/'));
+const L = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther',
+  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND};')(
+  () => [], x => 0, { owner: {} }, o => o && o.order, () => 0, () => []);
+
+const mk = f => { const s = L.blank(); s.info.order = 'T-1'; s.info.renter = 'اختبار'; s.info.deposit = '20000'; f(s); return s; };
+const acc = o => Object.assign({ date: '', desc: '', damage: '', report: '', excess: '', repair: '', dtDays: '', dtRate: '', notes: '', files: [] }, o);
+const EGP = n => n * 100; // amounts are kept in piasters
+
+test('case 1: wash + fine', () => {
+  const r = L.calc(mk(s => { s.wash = [{ desc: '', amount: '350' }]; s.fines = [{ date: '', type: '', amount: '600', notes: '' }]; }));
+  assert.equal(r.gross, EGP(950)); assert.equal(r.net, EGP(19050)); assert.equal(r.state, 'refund');
+});
+
+test('case 2: accident excess + downtime', () => {
+  const r = L.calc(mk(s => { s.acc = [acc({ excess: '15000', dtDays: '10', dtRate: '1000' })]; }));
+  assert.equal(r.gross, EGP(25000)); assert.equal(r.net, EGP(-5000)); assert.equal(r.state, 'pay');
+});
+
+test('case 3: no deductions', () => {
+  const r = L.calc(mk(() => {}));
+  assert.equal(r.gross, 0); assert.equal(r.net, EGP(20000)); assert.equal(r.state, 'refund');
+});
+
+test('case 4: net zero', () => {
+  const r = L.calc(mk(s => { s.damage = [{ desc: '', amount: '20000' }]; }));
+  assert.equal(r.net, 0); assert.equal(r.state, 'even');
+});
+
+test('downtime is capped at 14 days in total', () => {
+  const r = L.calc(mk(s => { s.acc = [acc({ dtDays: '10', dtRate: '100' }), acc({ dtDays: '10', dtRate: '100' })]; }));
+  assert.equal(r.by.down, EGP(1400));
+});
+
+test('mileage: 150 km/day allowed, extra km = 0.5% of daily rate', () => {
+  const r = L.calc(mk(s => {
+    s.info.rate = '1000'; s.info.start = '2026-01-01T10:00'; s.info.end = '2026-01-04T10:00';
+    s.km.out = '1000'; s.km.in = '1600';
+  }));
+  // 3 days -> 450 km allowed, 150 km extra x 5 EGP
+  assert.equal(r.by.km, EGP(750));
+});
+
+test('amounts round to the nearest pound', () => {
+  assert.equal(L.calc(mk(s => { s.wash = [{ desc: '', amount: '350.4' }]; })).by.wash, EGP(350));
+  assert.equal(L.calc(mk(s => { s.wash = [{ desc: '', amount: '350.5' }]; })).by.wash, EGP(351));
+});
+
+const late = (ret) => L.calc(mk(s => {
+  s.info.rate = '1000'; s.info.start = '2025-12-29T10:00'; s.info.end = '2026-01-01T10:00'; s.info.ret = ret;
+})).by.delay || 0;
+
+test('late return: up to 4 hours at 150/hour, a new hour only after 30 minutes', () => {
+  assert.equal(late('2026-01-01T10:25'), 0);
+  assert.equal(late('2026-01-01T10:30'), 0);
+  assert.equal(late('2026-01-01T10:31'), EGP(150));
+  assert.equal(late('2026-01-01T10:45'), EGP(150));
+  assert.equal(late('2026-01-01T12:20'), EGP(300));
+  assert.equal(late('2026-01-01T12:40'), EGP(450));
+  assert.equal(late('2026-01-01T14:20'), EGP(600));
+});
+
+test('late return: more than 4 hours is a full day at the daily rate', () => {
+  assert.equal(late('2026-01-01T14:35'), EGP(1000));
+  assert.equal(late('2026-01-02T12:00'), EGP(1300)); // 1 day + 2 h
+  assert.equal(late('2026-01-02T16:00'), EGP(2000)); // 1 day + 6 h -> 2 days
+});
+
+test('manual late-return amount overrides the calculation', () => {
+  const r = L.calc(mk(s => { s.info.rate = '1000'; s.info.end = '2026-01-01T10:00'; s.info.ret = '2026-01-01T18:00'; s.delay.manual = '500'; }));
+  assert.equal(r.by.delay, EGP(500));
+});
+
+test('owner dues: full items in full, mileage after commission, tip excluded', () => {
+  const s = mk(s => {
+    s.info.rate = '1000'; s.info.start = '2026-01-01T10:00'; s.info.end = '2026-01-04T10:00';
+    s.km.out = '1000'; s.km.in = '1600'; s.wash = [{ desc: '', amount: '350' }]; s.tip = { amount: '100' };
+  });
+  const o = L.ownerCalc(s, L.calc(s), { comm: '20', owner: 'مالك' });
+  assert.equal(o.tot, EGP(350 + 600)); assert.equal(o.comm, EGP(150));
+});
+
+test('report shows only non-zero items', () => {
+  const s = mk(s => { s.wash = [{ desc: '', amount: '350' }]; });
+  const h = L.reportHTML(s, 'ar');
+  assert.match(h, /data-k="wash"/);
+  assert.doesNotMatch(h, /data-k="fine"/);
+  assert.doesNotMatch(h, /data-k="km"/);
+});
