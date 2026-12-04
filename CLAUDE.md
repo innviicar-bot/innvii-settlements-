@@ -18,6 +18,8 @@ explain anything he must click step by step with links.
 - `firestore.rules` — security rules. The app also carries the same rules as the `RULES` template in `js/app.js` (Settings → "copy updated rules"). Change both together, and remember rules only take effect after they are published in the Firebase console (Firestore → Rules → Publish).
 - `tests/calc.test.mjs` — run `node --test tests/*.test.mjs` before every push. Add a test for every change to money logic.
 - `scripts/backup.mjs`, `scripts/restore.mjs`, `.github/workflows/backup.yml` — daily backup (see README).
+- `sw.js` + `scripts/notify.mjs` + `.github/workflows/notify.yml` — delivery schedule push notifications (hourly). VAPID keys are derived from the service-account key; the public key is written to Firestore `config/push`. Collections: `tasks` (schedule), `push` (device subscriptions).
+- `.github/workflows/deploy-rules.yml` + `firebase.json` — `firestore.rules` is published to Firebase automatically on every push that changes it (falls back to manual Publish if it fails).
 
 ## Roles
 admin (everything + users/settings) · reviewer (approves, can edit after approval) · accountant (prepares, sends to reviewer, edits courier entries) · courier (only own custody: request expenses and odometer readings with photos; edit/delete own entries for 24 h unless staff edited them).
@@ -33,6 +35,7 @@ admin (everything + users/settings) · reviewer (approves, can edit after approv
 - Delivery/pickup: revenue minus courier expenses (tip, fuel for out-of-governorate, tolls, transport) = company profit; each request counts in the month it starts.
 - Settlements are identified by booking (request) number; the STL-… id is internal only.
 - Courier entries link to settlements by booking number (normalised: spaces and # ignored, upper case). A courier entry for a booking with no settlement shows the accountant a "new requests from couriers" list.
+- Delivery schedule: staff assign each delivery/pickup (booking, type, Cairo date-time, place, courier). Courier gets a push when assigned, 48 h before, and the morning of the day (from 07:00); staff get an alert if 3 h after the slot there is no odometer reading. iPhone push works only after Add to Home Screen (iOS 16.4+).
 - Renter message/statement: Arabic, English or both; only non-zero items; transfer receipt attached once the remaining deposit is transferred; ask for a rating.
 
 ## Working rules

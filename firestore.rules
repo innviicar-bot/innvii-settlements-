@@ -16,6 +16,16 @@ service cloud.firestore {
     match /jobs/{id} { allow read, write: if anyMember(); }
     match /attachments/{id} { allow read, write: if staff(); }
     match /ops/{id} { allow read, write: if staff(); }
+    match /config/push { allow read: if anyMember(); allow write: if false; }
+    match /tasks/{id} {
+      allow read: if staff() || (courier() && resource.data.courier == em());
+      allow create, delete: if staff();
+      allow update: if staff() || (courier() && resource.data.courier == em() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
+    }
+    match /push/{id} {
+      allow create, update: if anyMember() && request.resource.data.by == em();
+      allow delete: if anyMember() && resource.data.by == em();
+    }
     match /cexp/{id} {
       allow read: if staff() || (courier() && resource.data.by == em());
       allow create: if (staff() || (courier() && request.resource.data.by == em())) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;

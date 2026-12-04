@@ -276,6 +276,16 @@ service cloud.firestore {
     match /jobs/{id} { allow read, write: if anyMember(); }
     match /attachments/{id} { allow read, write: if staff(); }
     match /ops/{id} { allow read, write: if staff(); }
+    match /config/push { allow read: if anyMember(); allow write: if false; }
+    match /tasks/{id} {
+      allow read: if staff() || (courier() && resource.data.courier == em());
+      allow create, delete: if staff();
+      allow update: if staff() || (courier() && resource.data.courier == em() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
+    }
+    match /push/{id} {
+      allow create, update: if anyMember() && request.resource.data.by == em();
+      allow delete: if anyMember() && resource.data.by == em();
+    }
     match /cexp/{id} {
       allow read: if staff() || (courier() && resource.data.by == em());
       allow create: if (staff() || (courier() && request.resource.data.by == em())) && request.resource.data.at is number && request.resource.data.at <= request.time.toMillis() + 300000;
@@ -315,7 +325,7 @@ function fbCard(){if(window.claude)return'';const c=fbCfg();
  <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div>${users}</div>`}
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('innvii_settlements',1);r.onupgradeneeded=()=>r.result.createObjectStore('att');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
  async op(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('att',mode);const q=fn(t.objectStore('att'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
-const Store={mode:'local',db:null,uid:null,canApprove:true,list:[],opsList:[],cexp:[],cust:[],ready:false,
+const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],list:[],opsList:[],cexp:[],cust:[],ready:false,
  async init(){
   let db=null;
   if(!window.claude&&fbCfg()){await fbInit(this);db=this.db}
@@ -325,12 +335,13 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,list:[],opsList:[],ce
    try{const st=await db.doc('config/settings').get();if(st.exists)SET=Object.assign(SET,st.data())}catch(e){}
    await new Promise(res=>{const t=setTimeout(()=>{toast('تعذر الوصول إلى البيانات المحفوظة حتى الآن — قد تكون غير محدثة');res()},10000);
     const cxe=err=>{this.cxErr=(err&&err.code)||'err';cxRefresh()};
-    if(this.role==='courier'){clearTimeout(t);db.collection('cexp').where('by','==',this.uid).onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('custody').where('courier','==',this.uid).onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe);res();return}
+    if(this.role==='courier'){clearTimeout(t);db.collection('cexp').where('by','==',this.uid).onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('custody').where('courier','==',this.uid).onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('tasks').where('courier','==',this.uid).onSnapshot(sn=>{this.tasks=sn.docs.map(d=>d.data());cxRefresh()},err=>{this.tkErr=(err&&err.code)||'err'});res();return}
     try{db.collection('cexp').onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());this.cxErr=null;cxRefresh()},cxe);db.collection('custody').onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe)}catch(e){}
+    try{db.collection('tasks').onSnapshot(sn=>{this.tasks=sn.docs.map(d=>d.data());this.tkErr=null;if(view==='sched')drawSched()},err=>{this.tkErr=(err&&err.code)||'err';if(view==='sched')drawSched()})}catch(e){}
     db.collection('ops').onSnapshot(sn=>{this.opsList=sn.docs.map(d=>d.data());if(view==='ops')drawOps();if(view==='owners')drawOwners();if(view==='reports')drawReport()},err=>{this.opsErr=(err&&err.code)||'err'});
     db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
      if(this.ready&&view==='editor'&&S.id&&!dirty){const n=this.list.find(x=>x.id===S.id);if(n&&(n.updated||0)>(S.updated||0)){const keep=S.ops;S=merge(blank(),clone(n));S.ops=keep;render();toast('تم تحديث التسوية — الحالة: '+(ST[S.status]||ST.draft)[0])}}},err=>{clearTimeout(t);toast('تعذر تحميل السجل: '+(err&&err.code||''));res()})})}
-  else{this.list=lsGet('innvii_stl')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
+  else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
   this.ready=true},
  async put(s){const o=clone(s);delete o.ops;if(!P((o.tip||{}).amount))delete o.tip;if(o.info){if(!String(o.info.owner||'').trim())delete o.info.owner;if(!String(o.info.comm??'').trim())delete o.info.comm}if(this.db){await this.db.doc('settlements/'+o.id).set(o)}const l=this.list.filter(x=>x.id!==o.id);l.push(o);this.list=l;if(!this.db&&!lsSet('innvii_stl',l))throw{code:'quota'}},
  async del(id){const s=this.list.find(x=>x.id===id);if(this.db)await this.db.doc('settlements/'+id).delete();this.list=this.list.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_stl',this.list);
@@ -346,6 +357,8 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,list:[],opsList:[],ce
  async delCust(id){if(this.db)await this.db.doc('custody/'+id).delete();this.cust=this.cust.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_cust',this.cust)},
  async putCimg(id,o){if(this.db)return this.db.doc('cimg/'+id).set(o);if(!lsSet('innvii_cimg_'+id,o.data))throw{code:'quota'}},
  async delCimg(id){try{if(this.db)await this.db.doc('cimg/'+id).delete();else lsDel('innvii_cimg_'+id)}catch(e){}},
+ async putTask(o){o=clone(o);if(this.db)await this.db.doc('tasks/'+o.id).set(o);this.tasks=this.tasks.filter(x=>x.id!==o.id).concat(o);if(!this.db)lsSet('innvii_tasks',this.tasks)},
+ async delTask(id){if(this.db)await this.db.doc('tasks/'+id).delete();this.tasks=this.tasks.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_tasks',this.tasks)},
  async putSet(){if(this.db)await this.db.doc('config/settings').set(clone(SET));else lsSet('innvii_set',SET)}
 };
 
@@ -379,11 +392,12 @@ const AMT={f:'amount',l:'المبلغ (EGP)',n:1},DESC={f:'desc',l:'الوصف',
 
 /* ---------- views ---------- */
 function render(){
- $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOps').classList.toggle('on',view==='ops');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');regBadge();
+ $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOps').classList.toggle('on',view==='ops');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');{const ns=$('#nSch');if(ns)ns.classList.toggle('on',view==='sched')}regBadge();
  $('#brand').innerHTML=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii"><small>نظام التسويات المالية</small>`:`Innvii <small>نظام التسويات المالية</small>`;
  document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
  if(Store.role==='courier'){document.querySelectorAll('.nav button').forEach(x=>x.style.display=x.id==='nOut'?'':'none');view='courier';return renderCourier()}
  if(view==='custody')return renderCust();
+ if(view==='sched')return renderSched();
  if(view==='register')return renderRegister();
  if(view==='ops')return renderOps();
  if(view==='owners')return renderOwners();
@@ -786,6 +800,7 @@ function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
  const docs=b.docs.slice().sort((p,q)=>(q.at||0)-(p.at||0));
  const mv=[...b.c.map(x=>({t:'c',x})),...docs.map(x=>({t:'d',x}))].sort((p,q)=>String(q.x.date).localeCompare(String(p.x.date))||(q.x.at||0)-(p.x.at||0)).slice(0,80);
  $('#view').innerHTML=`<div class="hl"><h1>عهدة المندوب: <span style="background:var(--y);color:#111;padding:2px 14px;border-radius:10px;white-space:nowrap">${esc(cxName(em))}</span></h1></div>
+ ${courierTasks()}
  ${Store.cxErr==='permission-denied'?'<div class="msg e">لا توجد صلاحية للوصول للعهدة — اطلب من المسؤول تحديث قواعد الحماية.</div>':''}
  <div class="card" style="background:#111;color:#fff;border-color:#111"><div style="color:#bbb;font-size:14px">رصيد العهدة الحالي</div><div dir="ltr" style="text-align:right;font-size:34px;font-weight:800;color:${b.bal<0?'#ff7b7b':'var(--y)'}">${fmtS(b.bal)} <span style="font-size:16px">EGP</span></div><div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:14px"><span>العهدة المستلمة: <b dir="ltr">${fmt(b.got)}</b></span><span>المصروف: <b dir="ltr">${fmt(b.spent)}</b></span>${b.last?`<span>آخر تجديد: ${fd(b.last.date)} (${fmt(RND(P(b.last.amount)))})</span>`:''}</div></div>
  <div class="card"><h2>${CX.edit?'تعديل مصروفات ريكوست':'مصروفات ريكوست جديد'}</h2>${CX.edit?'<div class="msg w">بتعدّل ورقة محفوظة — الحفظ يستبدلها.</div>':''}
@@ -828,6 +843,52 @@ function cuRenewDlg(em){const b=cxBal(em);modal(`<h3 style="margin-top:0">تجد
  <div class="fs one" style="margin-top:10px"><div class="f"><label for="cun">ملاحظة</label><input id="cun"></div></div><p class="hint" id="cuh" style="font-weight:600"></p><div class="bar"><button class="btn y" id="cuOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
  const upd=()=>{const a=RND(P($('#cua').value))*($('#cuk').value==='ret'?-1:1);$('#cuh').textContent='رصيد العهدة بعد الحفظ: '+fmtS(b.bal+a)+' EGP'};$('#cua').oninput=upd;$('#cuk').onchange=upd;upd();
  $('#cuOk').onclick=async()=>{const a=RND(P($('#cua').value));if(!(a>0)){toast('اكتب المبلغ');return}const doc={id:'CU-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),courier:em,type:$('#cuk').value,amount:String(a/100),date:$('#cud').value||iso(new Date()),note:$('#cun').value.trim(),by:Store.uid||'',at:Date.now()};closeModal();try{await Store.putCust(doc);toast('تم — رصيد العهدة الجديد '+fmtS(cxBal(em).bal)+' جنيه');drawCust()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية — حدّث قواعد الحماية':'تعذر الحفظ')}}}
+
+/* ---------- delivery schedule & push notifications ---------- */
+const TKT={d:'تسليم للمستأجر',p:'استلام من المستأجر'};
+const PLACES=['مطار القاهرة الدولي','مطار سفنكس الدولي','مطار برج العرب','مطار الإسكندرية','عنوان العميل'];
+let TK=null;const TF={show:'up',courier:''};
+const tkBlank=()=>({id:'',order:'',type:'d',at:'',place:'',courier:'',notes:'',status:'open'});
+const tkMs=t=>{const d=pd(t&&t.at);return d?d.getTime():0};
+function tkState(t){if(t.status==='done')return['done','تم'];const ms=tkMs(t);if(ms&&ms<Date.now())return['late','فات الميعاد'];return['open','قادم']}
+const tkChip=t=>{const [k,l]=tkState(t);return`<span class="chip ${k==='done'?'paid':k==='late'?'await_refund':'review'}">${l}</span>`};
+function tkWhen(t){const d=pd(t.at);if(!d)return'—';return d.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})+' — الساعة '+d.toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})}
+function tkRenter(order){const s=Store.list.find(x=>normO((x.info||{}).order)===normO(order));return s?String((s.info||{}).renter||'').trim():''}
+function tkOrders(){const s=new Set();Store.list.forEach(x=>{const o=String((x.info||{}).order||'').trim();if(o)s.add(o)});cxPending().forEach(x=>s.add(x.order));return[...s]}
+function renderSched(){$('#view').innerHTML=`<div class="hl"><h1>جدول التسليمات والاستلامات<small>وزّع كل ريكوست على مندوب — بيوصله إشعار وقت التوزيع، وقبل الميعاد بيومين، وصباح اليوم</small></h1>${pushBtn()}<button class="btn y" data-act="tknew">+ ريكوست جديد</button></div><div id="tkF"></div>
+ <div class="card"><div class="fs"><div class="f"><label for="tfs">العرض</label><select id="tfs" data-tf="show"><option value="up"${TF.show==='up'?' selected':''}>القادم والمتأخر</option><option value="done"${TF.show==='done'?' selected':''}>اللي خلص</option><option value="all"${TF.show==='all'?' selected':''}>الكل</option></select></div><div class="f"><label for="tfc">المندوب</label><select id="tfc" data-tf="courier"><option value="">كل المناديب</option>${couriers().map(e=>`<option value="${esc(e)}"${TF.courier===e?' selected':''}>${esc(cxName(e))}</option>`).join('')}</select></div></div></div><div id="tkT"></div>`;drawTkForm();drawSched()}
+function drawTkForm(){const el=$('#tkF');if(!el)return;if(!TK){el.innerHTML='';return}const cs=couriers();
+ el.innerHTML=`<div class="card" style="border-color:var(--y)"><h2>${TK.id?'تعديل ريكوست':'ريكوست جديد'}</h2><div class="fs">
+ <div class="f"><label for="tko">رقم الحجز <span class="req">*</span></label><input id="tko" data-tk="order" dir="ltr" list="tkol" value="${esc(TK.order)}" autocomplete="off"><datalist id="tkol">${tkOrders().map(o=>`<option value="${esc(o)}">`).join('')}</datalist></div>
+ <div class="f"><label for="tkt">النوع</label><select id="tkt" data-tk="type">${Object.entries(TKT).map(([k,l])=>`<option value="${k}"${TK.type===k?' selected':''}>${l}</option>`).join('')}</select></div>
+ <div class="f"><label for="tka">الميعاد <span class="req">*</span></label><input id="tka" type="datetime-local" data-tk="at" value="${esc(TK.at)}"></div>
+ <div class="f"><label for="tkp">المكان</label><input id="tkp" data-tk="place" list="tkpl" value="${esc(TK.place)}" placeholder="مطار، عنوان العميل…" autocomplete="off"><datalist id="tkpl">${PLACES.map(p=>`<option value="${esc(p)}">`).join('')}</datalist></div>
+ <div class="f"><label for="tkc">المندوب <span class="req">*</span></label><select id="tkc" data-tk="courier"><option value="">— اختار —</option>${cs.map(e=>`<option value="${esc(e)}"${TK.courier===e?' selected':''}>${esc(cxName(e))}</option>`).join('')}</select>${cs.length?'':'<span class="hint">ضيف المناديب من الإعدادات ← المستخدمون والصلاحيات</span>'}</div></div>
+ <div class="fs one" style="margin-top:12px"><div class="f"><label for="tkn">ملاحظات للمندوب</label><textarea id="tkn" data-tk="notes" style="min-height:70px">${esc(TK.notes||'')}</textarea></div></div>
+ <div class="bar"><button class="btn y" data-act="tksave">حفظ وإرسال للمندوب</button><button class="btn g" data-act="tkcancel">إلغاء</button></div></div>`}
+function drawSched(){const el=$('#tkT');if(!el)return;let L=(Store.tasks||[]).slice();
+ if(Store.tkErr==='permission-denied'){el.innerHTML='<div class="msg e">الجدول محتاج تحديث قواعد الحماية في Firebase.</div>';return}
+ if(TF.courier)L=L.filter(t=>t.courier===TF.courier);
+ if(TF.show==='up')L=L.filter(t=>t.status!=='done');else if(TF.show==='done')L=L.filter(t=>t.status==='done');
+ L.sort((a,b)=>TF.show==='done'?tkMs(b)-tkMs(a):tkMs(a)-tkMs(b));
+ if(!L.length){el.innerHTML='<div class="card empty">مفيش ريكوستات هنا. اضغط «+ ريكوست جديد».</div>';return}
+ const days=[...new Set(L.map(t=>String(t.at||'').slice(0,10)))];
+ el.innerHTML=days.map(d=>{const g=L.filter(t=>String(t.at||'').slice(0,10)===d),dd=pd(d);return`<div class="card"><h3>${dd?dd.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'بدون تاريخ'} <span class="chip">${g.length}</span></h3><div class="scroll"><table class="t stack"><thead><tr><th>الساعة</th><th>النوع</th><th>الحجز</th><th>المستأجر</th><th>المكان</th><th>المندوب</th><th>الحالة</th><th>الإشعارات</th><th></th></tr></thead><tbody>${g.map(t=>{const s=t.sent||{},dt=pd(t.at);return`<tr><td data-l="الساعة" dir="ltr">${dt?p2(dt.getHours())+':'+p2(dt.getMinutes()):''}</td><td data-l="النوع">${TKT[t.type]||''}</td><td data-l="الحجز" dir="ltr"><b>${esc(t.order)}</b></td><td data-l="المستأجر">${esc(tkRenter(t.order))}</td><td data-l="المكان">${esc(t.place||'')}</td><td data-l="المندوب">${esc(cxName(t.courier))}</td><td data-l="الحالة">${tkChip(t)}</td><td data-l="الإشعارات" class="hint">${[['assign','التوزيع'],['d2','قبلها بيومين'],['day','يوم الميعاد']].map(([k,l])=>(s[k]?'✓ ':'○ ')+l).join(' · ')}</td><td><div class="bar" style="margin:0;flex-wrap:nowrap">${t.status!=='done'?`<button class="btn sm g" data-act="tkdone" data-id="${esc(t.id)}">تم</button>`:''}<button class="btn sm g" data-act="tkedit" data-id="${esc(t.id)}">تعديل</button><button class="x" data-act="tkdel" data-id="${esc(t.id)}" aria-label="حذف">×</button></div></td></tr>`}).join('')}</tbody></table></div></div>`}).join('')}
+function courierTasks(){const now=Date.now(),L=(Store.tasks||[]).filter(t=>t.courier===Store.uid&&t.status!=='done').sort((a,b)=>tkMs(a)-tkMs(b));
+ return`<div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0;margin-inline-end:auto">مهامي</h2>${pushBtn()}</div>${L.length?L.map(t=>{const late=tkMs(t)&&tkMs(t)<now;return`<div style="border:1px solid ${late?'#e6c2be':'var(--line)'};border-radius:12px;padding:12px;margin-bottom:8px;background:${late?'#fbeceb':'#fcfcfa'}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${TKT[t.type]||''} — حجز <span dir="ltr">${esc(t.order)}</span></b>${late?'<span class="chip await_refund">فات الميعاد</span>':''}</div><div>${tkWhen(t)}</div>${t.place?`<div>📍 ${esc(t.place)}</div>`:''}${t.notes?`<div class="hint">${esc(t.notes)}</div>`:''}<div class="bar"><button class="btn sm y" data-act="tkuse" data-o="${esc(t.order)}">سجّل العداد والمصروفات</button><button class="btn sm g" data-act="tkdone" data-id="${esc(t.id)}">تم</button></div></div>`}).join(''):'<p class="hint">مفيش مهام جاية.</p>'}</div>`}
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent);
+function pushOn(){try{return typeof Notification!=='undefined'&&Notification.permission==='granted'&&!!lsGet('innvii_push')}catch(e){return false}}
+function pushBtn(){if(window.claude||!Store.db)return'';return pushOn()?'<span class="chip paid">🔔 الإشعارات شغالة</span>':'<button class="btn sm p" data-act="pushon">🔔 فعّل الإشعارات</button>'}
+const b64uBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const r=atob(s+'==='.slice((s.length+3)%4));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+const strHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(Math.imul(h,33)^s.charCodeAt(i))>>>0;return h.toString(36)};
+async function pushEnable(){
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||typeof Notification==='undefined'){toast(isIOS?'على الآيفون: ضيف البرنامج للشاشة الرئيسية الأول (زرار المشاركة ← Add to Home Screen) وافتحه من الأيقونة':'المتصفح ده مش بيدعم الإشعارات — استخدم Chrome');return}
+ try{const perm=await Notification.requestPermission();if(perm!=='granted'){toast('لازم تسمح بالإشعارات — من إعدادات المتصفح للموقع ده');return}
+  const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+  const cfg=await Store.db.doc('config/push').get(),key=cfg.exists&&cfg.data().vapidPublic;if(!key){toast('الإشعارات لسه بتتجهز — جرّب كمان ساعة');return}
+  let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(key)});
+  const j=sub.toJSON();await Store.db.doc('push/'+String(Store.uid).replace(/[^\w.@-]/g,'_')+'_'+strHash(j.endpoint)).set({by:Store.uid,sub:j,ua:navigator.userAgent.slice(0,150),at:Date.now()});
+  lsSet('innvii_push',1);toast('تم تفعيل الإشعارات على الجهاز ده ✓');render()}catch(e){toast('تعذر تفعيل الإشعارات'+(e&&e.code==='permission-denied'?' — حدّث قواعد الحماية':''))}}
 
 /* ---------- settings ---------- */
 function renderSettings(){setTimeout(checkInstall,0);$('#view').innerHTML=`<div class="hl"><h1>الإعدادات</h1></div>
@@ -919,6 +980,17 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='curenew'){cuRenewDlg(b.dataset.e);return}
  if(a==='cudel'){const x=(Store.cust||[]).find(z=>z.id===b.dataset.id);if(!x)return;if(!await confirmDlg(`حذف حركة العهدة (${fmt(RND(P(x.amount)))} جنيه)؟`,'حذف',true))return;try{await Store.delCust(x.id);drawCust()}catch(y){toast('تعذر الحذف')}return}
  if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
+ if(a==='tknew'){TK=tkBlank();drawTkForm();scrollTo(0,0);return}
+ if(a==='tkcancel'){TK=null;drawTkForm();return}
+ if(a==='tkedit'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;TK=clone(t);drawTkForm();scrollTo(0,0);return}
+ if(a==='tksave'){const t=TK;if(!t)return;if(!String(t.order).trim()){toast('اكتب رقم الحجز');return}if(!t.at){toast('حدد الميعاد');return}if(!t.courier){toast('اختار المندوب');return}
+  const old=t.id&&(Store.tasks||[]).find(x=>x.id===t.id);const doc=Object.assign(clone(t),{order:String(t.order).trim(),place:String(t.place||'').trim(),notes:String(t.notes||'').trim(),id:t.id||'TK-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),updated:Date.now(),by:Store.uid||''});
+  if(!old){doc.created=Date.now();doc.sent={};doc.status='open'}else if(old.courier!==doc.courier||old.at!==doc.at||old.type!==doc.type){doc.sent={};doc.status='open'}
+  b.disabled=true;try{await Store.putTask(doc);TK=null;toast('تم الحفظ — الإشعار هيوصل للمندوب خلال ساعة');renderSched()}catch(x){b.disabled=false;toast(x&&x.code==='permission-denied'?'لا توجد صلاحية — حدّث قواعد الحماية':'تعذر الحفظ')}return}
+ if(a==='tkdone'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;try{await Store.putTask(Object.assign(clone(t),{status:'done',doneAt:Date.now()}));toast('تمام ✓');if(view==='sched')drawSched();else cxRefresh(true)}catch(x){toast('تعذر الحفظ')}return}
+ if(a==='tkdel'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;if(!await confirmDlg(`حذف ${TKT[t.type]||''} حجز ${t.order}؟`,'حذف',true))return;try{await Store.delTask(t.id);drawSched()}catch(x){toast('تعذر الحذف')}return}
+ if(a==='tkuse'){if(!CX)CX=cxBlank();CX.order=b.dataset.o;renderCourier();const o=$('#cxo');if(o)o.scrollIntoView({behavior:'smooth',block:'center'});return}
+ if(a==='pushon'){await pushEnable();return}
  if(a==='close'){closeModal();return}
  if(a==='step'){step=+b.dataset.s;render();scrollTo(0,0);return}
  if(a==='view'){view=b.dataset.v;render();return}
@@ -999,6 +1071,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
 document.addEventListener('input',e=>{const el=e.target;
  if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();return}
  if(el.dataset.cu){CU[el.dataset.cu]=el.value;drawCust();return}
+ if(el.dataset.tk){if(TK)TK[el.dataset.tk]=el.value;return}
+ if(el.dataset.tf){TF[el.dataset.tf]=el.value;drawSched();return}
  if(el.dataset.flt){renderRegTable();return}
  if(el.dataset.of){OF[el.dataset.of]=el.value;drawOps();return}
  if(el.dataset.ow){OW[el.dataset.ow]=el.value;drawOwners();return}
@@ -1037,5 +1111,6 @@ document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='
 
 /* ---------- boot ---------- */
 render();
+if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 Store.init().then(()=>{const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
 }

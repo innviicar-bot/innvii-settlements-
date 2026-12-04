@@ -94,3 +94,11 @@ test('report shows only non-zero items', () => {
   assert.doesNotMatch(h, /data-k="fine"/);
   assert.doesNotMatch(h, /data-k="km"/);
 });
+
+test('firestore.rules matches the RULES template inside the app', () => {
+  const i = src.indexOf('const RULES=adm=>`');
+  const a = src.indexOf('`', i) + 1, b = src.indexOf('}`;', a) + 1;
+  const fromApp = src.slice(a, b).split('${adm}').join('innviicar@gmail.com') + '\n';
+  const file = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  assert.equal(file, fromApp);
+});
