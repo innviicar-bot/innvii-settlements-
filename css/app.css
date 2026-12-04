@@ -219,9 +219,5 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .pchk input{width:20px;height:20px;flex:none}
 .pchk input:disabled+*{opacity:.5}
 
-.intro{position:fixed;inset:0;z-index:300;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:opacity .45s ease}
-.intro img{width:min(90vw,560px);height:auto}
-.intro.v img{width:130px}
-.intro.out{opacity:0;pointer-events:none}
 .busy{position:fixed;inset:0;z-index:250;background:rgba(255,255,255,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut)}
 .busy img{width:120px;height:120px}
