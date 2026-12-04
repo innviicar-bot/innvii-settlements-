@@ -395,6 +395,7 @@ function render(){
  $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOps').classList.toggle('on',view==='ops');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');{const ns=$('#nSch');if(ns)ns.classList.toggle('on',view==='sched')}regBadge();
  $('#brand').innerHTML=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii"><small>نظام التسويات المالية</small>`:`Innvii <small>نظام التسويات المالية</small>`;
  document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
+ setTimeout(navFocus,0);
  if(Store.role==='courier'){document.querySelectorAll('.nav button').forEach(x=>x.style.display=x.id==='nOut'?'':'none');view='courier';return renderCourier()}
  if(view==='custody')return renderCust();
  if(view==='sched')return renderSched();
@@ -1111,6 +1112,9 @@ document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='
 
 /* ---------- boot ---------- */
 render();
+function stackLabels(){document.querySelectorAll('table.stack').forEach(t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent.trim());t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(!td.hasAttribute('data-l')&&hs[i])td.setAttribute('data-l',hs[i])}))})}
+new MutationObserver(stackLabels).observe($('#view'),{childList:true,subtree:true});
+function navFocus(){const on=document.querySelector('.nav button.on'),n=document.querySelector('.nav');if(on&&n&&n.scrollWidth>n.clientWidth){n.scrollLeft+=on.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-on.offsetWidth)/2}}
 if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 Store.init().then(()=>{const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
 }
