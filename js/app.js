@@ -282,6 +282,10 @@ service cloud.firestore {
       allow create, delete: if staff();
       allow update: if staff() || (courier() && resource.data.courier == em() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
     }
+    match /dir/{id} {
+      allow read, create, update: if anyMember();
+      allow delete: if staff();
+    }
     match /push/{id} {
       allow create, update: if anyMember() && request.resource.data.by == em();
       allow delete: if anyMember() && resource.data.by == em();
@@ -325,7 +329,7 @@ function fbCard(){if(window.claude)return'';const c=fbCfg();
  <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div>${users}</div>`}
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('innvii_settlements',1);r.onupgradeneeded=()=>r.result.createObjectStore('att');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
  async op(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('att',mode);const q=fn(t.objectStore('att'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
-const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],list:[],opsList:[],cexp:[],cust:[],ready:false,
+const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:[],opsList:[],cexp:[],cust:[],ready:false,
  async init(){
   let db=null;
   if(!window.claude&&fbCfg()){await fbInit(this);db=this.db}
@@ -335,13 +339,14 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],list:[],opsL
    try{const st=await db.doc('config/settings').get();if(st.exists)SET=Object.assign(SET,st.data())}catch(e){}
    await new Promise(res=>{const t=setTimeout(()=>{toast('تعذر الوصول إلى البيانات المحفوظة حتى الآن — قد تكون غير محدثة');res()},10000);
     const cxe=err=>{this.cxErr=(err&&err.code)||'err';cxRefresh()};
+    try{db.collection('dir').onSnapshot(sn=>{this.dir=sn.docs.map(d=>d.data());this.dirLoaded=true;this.dirErr=null;if(view==='settings')drawDir()},err=>{this.dirErr=(err&&err.code)||'err';if(view==='settings')drawDir()})}catch(e){}
     if(this.role==='courier'){clearTimeout(t);db.collection('cexp').where('by','==',this.uid).onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('custody').where('courier','==',this.uid).onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe);db.collection('tasks').where('courier','==',this.uid).onSnapshot(sn=>{this.tasks=sn.docs.map(d=>d.data());cxRefresh()},err=>{this.tkErr=(err&&err.code)||'err'});res();return}
     try{db.collection('cexp').onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());this.cxErr=null;cxRefresh()},cxe);db.collection('custody').onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe)}catch(e){}
     try{db.collection('tasks').onSnapshot(sn=>{this.tasks=sn.docs.map(d=>d.data());this.tkErr=null;if(view==='sched')drawSched()},err=>{this.tkErr=(err&&err.code)||'err';if(view==='sched')drawSched()})}catch(e){}
     db.collection('ops').onSnapshot(sn=>{this.opsList=sn.docs.map(d=>d.data());if(view==='ops')drawOps();if(view==='owners')drawOwners();if(view==='reports')drawReport()},err=>{this.opsErr=(err&&err.code)||'err'});
     db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
      if(this.ready&&view==='editor'&&S.id&&!dirty){const n=this.list.find(x=>x.id===S.id);if(n&&(n.updated||0)>(S.updated||0)){const keep=S.ops;S=merge(blank(),clone(n));S.ops=keep;render();toast('تم تحديث التسوية — الحالة: '+(ST[S.status]||ST.draft)[0])}}},err=>{clearTimeout(t);toast('تعذر تحميل السجل: '+(err&&err.code||''));res()})})}
-  else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
+  else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];this.dir=lsGet('innvii_dir')||[];this.dirLoaded=true;const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
   this.ready=true},
  async put(s){const o=clone(s);delete o.ops;if(!P((o.tip||{}).amount))delete o.tip;if(o.info){if(!String(o.info.owner||'').trim())delete o.info.owner;if(!String(o.info.comm??'').trim())delete o.info.comm}if(this.db){await this.db.doc('settlements/'+o.id).set(o)}const l=this.list.filter(x=>x.id!==o.id);l.push(o);this.list=l;if(!this.db&&!lsSet('innvii_stl',l))throw{code:'quota'}},
  async del(id){const s=this.list.find(x=>x.id===id);if(this.db)await this.db.doc('settlements/'+id).delete();this.list=this.list.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_stl',this.list);
@@ -352,6 +357,8 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],list:[],opsL
  async getAtt(id){if(this.db){try{const d=await this.db.doc('attachments/'+id).get();return d.exists?d.data():null}catch(e){return null}}try{const v=await IDB.op('readonly',st=>st.get(id));if(v)return v}catch(e){}return lsGet('innvii_att_'+id)},
  async delAtt(id){if(this.db){try{await this.db.doc('attachments/'+id).delete()}catch(e){}}else{try{await IDB.op('readwrite',st=>st.delete(id))}catch(e){}lsDel('innvii_att_'+id)}},
  async putCx(o){o=clone(o);if(this.db)await this.db.doc('cexp/'+o.id).set(o);this.cexp=this.cexp.filter(x=>x.id!==o.id).concat(o);if(!this.db&&!lsSet('innvii_cexp',this.cexp))throw{code:'quota'}},
+ async putDir(o){o=clone(o);if(this.db)await this.db.doc('dir/'+o.id).set(o);this.dir=this.dir.filter(x=>x.id!==o.id).concat(o);if(!this.db)lsSet('innvii_dir',this.dir)},
+ async delDir(id){if(this.db)await this.db.doc('dir/'+id).delete();this.dir=this.dir.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_dir',this.dir)},
  async delCx(id){if(this.db)await this.db.doc('cexp/'+id).delete();this.cexp=this.cexp.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_cexp',this.cexp)},
  async putCust(o){o=clone(o);if(this.db)await this.db.doc('custody/'+o.id).set(o);this.cust=this.cust.filter(x=>x.id!==o.id).concat(o);if(!this.db)lsSet('innvii_cust',this.cust)},
  async delCust(id){if(this.db)await this.db.doc('custody/'+id).delete();this.cust=this.cust.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_cust',this.cust)},
@@ -393,7 +400,7 @@ const AMT={f:'amount',l:'المبلغ (EGP)',n:1},DESC={f:'desc',l:'الوصف',
 /* ---------- views ---------- */
 function myName(){return((FB.roles&&FB.roles.names)||{})[Store.uid]||String(Store.uid||'').split('@')[0]}
 function hello(){const h=$('#hello');if(!h)return;if(Store.mode!=='firebase'||!Store.role||Store.role==='courier'){h.innerHTML='';h.style.display='none';return}h.style.display='';h.innerHTML=`أهلاً بيك يا <b>${esc(myName())}</b> 👋 <span>الوظيفة: ${esc(ROLE[Store.role]||'')}</span>`}
-function render(){hello();{const sn=$('#subNav');if(sn&&view!=='reports'&&view!=='custody'){sn.style.display='none';sn.innerHTML=''}}
+function render(){hello();acHide();{const sn=$('#subNav');if(sn&&view!=='reports'&&view!=='custody'){sn.style.display='none';sn.innerHTML=''}}
  $('#nNew').classList.toggle('on',view==='editor');$('#nReg').classList.toggle('on',view==='register');$('#nSet').classList.toggle('on',view==='settings');$('#nOwn').classList.toggle('on',view==='owners');$('#nRep').classList.toggle('on',view==='reports');$('#nCus').classList.toggle('on',view==='custody');{const ns=$('#nSch');if(ns)ns.classList.toggle('on',view==='sched')}regBadge();
  $('#brand').innerHTML=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii"><small>نظام التسويات المالية</small>`:`Innvii <small>نظام التسويات المالية</small>`;
  document.documentElement.style.setProperty('--y',/^#[0-9a-f]{6}$/i.test(SET.color||'')?SET.color:'#FFC800');
@@ -755,6 +762,56 @@ function reportSheetHTML(){const d=rpBuild(),logo=/^data:image\//.test(SET.logo|
   <tr data-b style="background:#fff5d1;font-weight:700">${d.cols.map((c,i)=>`<td ${td(c[2]==='n'||c[2]==='c')}>${i===0?'الإجمالي ('+d.rows.length+')':d.tot.includes(c[0])?(c[2]==='c'?sumK(d.rows,c[0]):fmtS(sumK(d.rows,c[0]))):''}</td>`).join('')}</tr></tbody></table>`;
  return`<div class="sheet" dir="rtl"${wide?' style="width:1123px;padding:40px 44px 30px"':''}><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>Innvii | ${d.title}</h1><div class="sub">${rpPeriod()} · تاريخ الطباعة ${fd(iso(new Date()))}</div></div></div>${body}<div class="sh-ft" data-b><span>تقرير داخلي — من التسويات المعتمدة</span><span dir="ltr">innvii-rent.com</span></div></div>`}
 
+/* ---------- directory: renters, owners, cars (saved once, searched by first letters) ---------- */
+const AN=v=>String(v||'').toLowerCase().replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ]/g,'').replace(/\s+/g,' ').trim();
+const dgt=v=>String(v||'').replace(/\D/g,'').slice(-10);
+const DIRK={renter:'المستأجرين',owner:'الملاك',car:'السيارات'};
+const dirLabel=d=>d.kind==='car'?([d.make,d.model].filter(Boolean).join(' ')||d.plate||'سيارة'):d.name||'';
+const dirSub=d=>d.kind==='car'?[d.plate,d.owner?'المالك: '+d.owner:''].filter(Boolean).join(' · '):[d.phone?fmtPhone(d.phone):'',d.kind==='owner'&&String(d.comm||'').trim()?'عمولة '+d.comm+'%':''].filter(Boolean).join(' · ');
+function dirSame(d,x){if(d.kind!==x.kind)return false;if(x.kind==='car'){const pa=normO(d.plate),pb=normO(x.plate);if(pa||pb)return pa===pb;return AN(d.make+' '+d.model)===AN(x.make+' '+x.model)&&AN(d.owner)===AN(x.owner)}
+ if(AN(d.name)!==AN(x.name))return false;const a=dgt(d.phone),b=dgt(x.phone);return!a||!b||a===b}
+async function dirAdd(kind,data){const x=Object.assign({kind},data);for(const k of Object.keys(x))x[k]=typeof x[k]==='string'?x[k].trim():x[k];
+ if(kind==='car'?!(x.make||x.model||x.plate):!x.name)return;const cur=(Store.dir||[]).find(d=>dirSame(d,x));const add={};for(const[k,v] of Object.entries(x))if(v!=null&&String(v)!=='')add[k]=String(v);
+ if(cur&&Object.entries(add).every(([k,v])=>String(cur[k]??'')===v))return;
+ const doc=Object.assign({},cur||{},add,{id:cur?cur.id:'D-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,upd:Date.now(),by:Store.uid||''});if(!cur)doc.at=Date.now();try{await Store.putDir(doc)}catch(e){}}
+function dirFromS(t,o){const I=t.info||{},op=o||t.ops||{};const a=[];if(I.renter)a.push(['renter',{name:I.renter,phone:I.phone}]);if(op.owner)a.push(['owner',{name:op.owner,phone:op.ownerPhone,comm:op.comm}]);if(I.make||I.model||I.plate)a.push(['car',{make:I.make,model:I.model,plate:I.plate,owner:op.owner,ownerPhone:op.ownerPhone}]);return a}
+async function dirSaveS(t,o){for(const[k,d] of dirFromS(t,o))await dirAdd(k,d)}
+let dirFilled=false;
+async function dirBackfill(){if(dirFilled||!Store.db||Store.role==='courier'||!Store.dirLoaded||Store.dirErr)return;dirFilled=true;
+ for(const s0 of Store.list){const op=Store.opsList.find(x=>x.id===s0.id)||{};await dirSaveS(s0,op)}for(const t of Store.tasks||[])if(t.renter)await dirAdd('renter',{name:t.renter})}
+function dirFind(kind,q){q=AN(q);if(!q)return[];const qd=q.replace(/\D/g,''),qo=normO(q);
+ return(Store.dir||[]).filter(d=>d.kind===kind).filter(d=>{const t=AN(kind==='car'?[d.make,d.model,d.plate,d.owner].join(' '):d.name);return t.startsWith(q)||t.split(' ').some(w=>w.startsWith(q))||(qd.length>=3&&dgt(d.phone).includes(qd))||(kind==='car'&&qo.length>=2&&normO(d.plate).includes(qo))}).sort((a,b)=>dirLabel(a).localeCompare(dirLabel(b),'ar')).slice(0,8)}
+function acCtx(el){const p=el.dataset.p;if(p==='info.renter')return{k:'renter',c:'s'};if(p==='ops.owner')return{k:'owner',c:'s'};if(p==='info.make'||p==='info.model'||p==='info.plate')return{k:'car',c:'s'};if(el.dataset.tk==='renter')return{k:'renter',c:'tk'};if(el.dataset.cx==='renter')return{k:'renter',c:'cx'};return null}
+let AC=null;
+function acShow(el){const c=acCtx(el);if(!c||el.disabled)return acHide();const L=dirFind(c.k,el.value);if(!L.length)return acHide();let box=$('#acBox');if(!box){box=document.createElement('div');box.id='acBox';box.className='acbox';document.body.appendChild(box)}
+ AC={el,c,L};box.innerHTML=`<div class="ach">${L.length>1?'اختار من '+DIRK[c.k]+' المسجلين':'مسجّل قبل كده — اضغط لاختياره'}</div>`+L.map((d,i)=>`<button type="button" data-aci="${i}"><b>${esc(dirLabel(d))}</b>${dirSub(d)?`<span>${esc(dirSub(d))}</span>`:''}</button>`).join('');
+ const r=el.getBoundingClientRect();box.style.top=(r.bottom+scrollY+4)+'px';box.style.left=(r.left+scrollX)+'px';box.style.width=Math.max(r.width,240)+'px';box.style.display='block';const over=r.left+Math.max(r.width,240)-innerWidth;if(over>0)box.style.left=(r.left+scrollX-over-8)+'px'}
+function acHide(){const b=$('#acBox');if(b)b.style.display='none';AC=null}
+function dirOwnerOf(car){return(Store.dir||[]).find(d=>d.kind==='owner'&&AN(d.name)===AN(car.owner)&&(!dgt(car.ownerPhone)||!dgt(d.phone)||dgt(d.phone)===dgt(car.ownerPhone)))}
+function acPick(i){if(!AC)return;const d=AC.L[i],c=AC.c;acHide();if(!d)return;
+ if(c.c==='s'){const set=(p,v)=>{if(v!=null&&String(v).trim()!=='')setP(S,p,String(v))};
+  if(c.k==='renter'){setP(S,'info.renter',d.name);set('info.phone',d.phone)}
+  if(c.k==='owner'){setP(S,'ops.owner',d.name);set('ops.ownerPhone',d.phone);set('ops.comm',d.comm)}
+  if(c.k==='car'){setP(S,'info.make',d.make||'');setP(S,'info.model',d.model||'');setP(S,'info.plate',d.plate||'');if(d.owner){setP(S,'ops.owner',d.owner);set('ops.ownerPhone',d.ownerPhone);const o=dirOwnerOf(d);if(o){set('ops.ownerPhone',o.phone);set('ops.comm',o.comm)}}}
+  dirty=true;render();toast(c.k==='car'?'اتملت بيانات السيارة والمالك':'اتملت البيانات');return}
+ if(c.c==='tk'&&TK){TK.renter=d.name;const ri=$('#tkr');if(ri)ri.value=d.name;return}
+ if(c.c==='cx'&&CX){CX.renter=d.name;const ri=$('#cxr');if(ri)ri.value=d.name}}
+document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('#acBox'))e.preventDefault()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-aci]');if(b){e.preventDefault();acPick(+b.dataset.aci)}});
+document.addEventListener('focusout',()=>setTimeout(()=>{const a=document.activeElement;if(!a||!AC||a!==AC.el)acHide()},180));
+window.addEventListener('resize',()=>acHide());
+const DV={k:'renter',q:''};
+function dirCard(){return`<div class="card"><h2>قاعدة البيانات</h2><p class="hint">المستأجرين والملاك والسيارات بيتسجلوا لوحدهم أول مرة يتكتبوا في تسوية أو في جدول التسليمات. بعد كده أول ما تكتب أول حرف بتظهر الأسماء المسجلة تختار منها. من هنا تقدر تعدّل أو تمسح المكرر.</p>
+ <div class="bar">${Object.entries(DIRK).map(([k,l])=>`<button class="btn sm ${DV.k===k?'p':'g'}" data-act="dvk" data-k="${k}">${l} (${(Store.dir||[]).filter(d=>d.kind===k).length})</button>`).join('')}</div>
+ <div class="fs one" style="margin-top:10px"><div class="f"><label for="dvq">بحث</label><input id="dvq" data-dv="q" value="${esc(DV.q)}" placeholder="اكتب أول حروف الاسم أو الرقم"></div></div><div id="dvT"></div></div>`}
+function drawDir(){const el=$('#dvT');if(!el)return;if(Store.dirErr==='permission-denied'){el.innerHTML='<div class="msg e">قاعدة البيانات محتاجة تحديث قواعد الحماية في Firebase.</div>';return}
+ const q=AN(DV.q);let L=(Store.dir||[]).filter(d=>d.kind===DV.k);if(q)L=L.filter(d=>{const t=AN(DV.k==='car'?[d.make,d.model,d.plate,d.owner].join(' '):d.name);return t.startsWith(q)||t.split(' ').some(w=>w.startsWith(q))||(q.replace(/\D/g,'').length>=3&&dgt(d.phone).includes(q.replace(/\D/g,'')))});
+ L.sort((a,b)=>dirLabel(a).localeCompare(dirLabel(b),'ar'));
+ el.innerHTML=L.length?`<table class="t stack" style="margin-top:10px"><thead><tr><th>${DV.k==='car'?'السيارة':'الاسم'}</th><th>${DV.k==='car'?'اللوحة / المالك':'الرقم'}</th><th></th></tr></thead><tbody>${L.slice(0,200).map(d=>`<tr><td>${esc(dirLabel(d))}</td><td class="bidi">${esc(dirSub(d)||'—')}</td><td><div class="bar" style="margin:0"><button class="btn sm g" data-act="dvedit" data-id="${esc(d.id)}">تعديل</button><button class="btn sm r" data-act="dvdel" data-id="${esc(d.id)}">حذف</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="hint" style="margin-top:10px">لا يوجد بيانات.</p>'}
+function dirEditDlg(id){const d=(Store.dir||[]).find(x=>x.id===id);if(!d)return;const fl=d.kind==='car'?[['make','الماركة'],['model','الموديل'],['plate','رقم اللوحة'],['owner','اسم المالك'],['ownerPhone','رقم المالك']]:d.kind==='owner'?[['name','الاسم'],['phone','رقم الواتساب'],['comm','نسبة العمولة %']]:[['name','الاسم'],['phone','رقم الواتساب']];
+ modal(`<h3 style="margin-top:0">تعديل — ${esc(dirLabel(d))}</h3><div class="fs">${fl.map(([k,l])=>`<div class="f"><label>${l}</label><input data-dve="${k}" value="${esc(d[k]||'')}"${/phone|comm|plate/i.test(k)?' dir="ltr"':''}></div>`).join('')}</div><div class="bar"><button class="btn y" id="dveOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+ $('#dveOk').onclick=async()=>{const n=clone(d);$('#mbox').querySelectorAll('[data-dve]').forEach(i=>n[i.dataset.dve]=i.value.trim());n.upd=Date.now();n.by=Store.uid||'';try{await Store.putDir(n);closeModal();toast('اتحفظ');drawDir()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية':'تعذر الحفظ')}}}
+
 /* ---------- courier custody ---------- */
 const CXC={renter:{fuel:'بنزين (توصيل محافظات)',toll:'كارتات مطار / طريق',trans:'مواصلات',other:'مصروف آخر'},owner:{fuel:'بنزين للسيارة',wash:'غسيل السيارة',other:'مصروف آخر'}};
 const CXT={d:'تسليم',p:'استلام'};
@@ -790,7 +847,7 @@ const cxSt=d=>(d&&d.status)||'open';
 const CXST={open:['مفتوح عند المندوب','review'],done:['اكتمل — عند الحسابات','paid'],returned:['رجع للمندوب للتعديل','await_refund']};
 const cxStChip=d=>{const [l,c]=CXST[cxSt(d)]||CXST.open;return`<span class="chip ${c}">${l}</span>`};
 function cxMine(order){const o=normO(order);return o?(Store.cexp||[]).find(d=>d.by===Store.uid&&normO(d.order)===o):null}
-async function cxLoad(d){const bl=cxBlank();CX=Object.assign(bl,{order:d.order||'',date:d.date||bl.date,rows:Object.assign(bl.rows,clone(d.rows||{})),extra:clone(d.extra||[]),owner:Object.assign(bl.owner,clone(d.owner||{})),notes:d.notes||'',odo:Object.assign(bl.odo,clone(d.odo||{})),imgs:clone(d.imgs||(d.img?[d.img]:[])).filter(im=>/^data:image\//.test(im)),edit:d.id});await Promise.all(Object.values(CX.odo).map(v=>cimgGet(v.img)))}
+async function cxLoad(d){const bl=cxBlank();CX=Object.assign(bl,{order:d.order||'',renter:d.renter||'',date:d.date||bl.date,rows:Object.assign(bl.rows,clone(d.rows||{})),extra:clone(d.extra||[]),owner:Object.assign(bl.owner,clone(d.owner||{})),notes:d.notes||'',odo:Object.assign(bl.odo,clone(d.odo||{})),imgs:clone(d.imgs||(d.img?[d.img]:[])).filter(im=>/^data:image\//.test(im)),edit:d.id});await Promise.all(Object.values(CX.odo).map(v=>cimgGet(v.img)))}
 function cxOpen(d,quiet){if(cxSt(d)==='done'){toast('الريكوست ده اكتمل واتقفل — لو محتاج تعديل كلم الحسابات يرجّعوهولك');return false}return cxLoad(d).then(()=>{renderCourier();const o=$('#cxo');if(o)o.scrollIntoView({behavior:'smooth',block:'start'});if(!quiet)toast('فتحت الريكوست المحفوظ — كمّل عليه');return true})}
 function cxFor(order,side){const o=normO(order);if(!o)return[];return cxAll().filter(x=>normO(x.order)===o&&(!side||x.side===side))}
 function cxCell(order,k,t){return cxFor(order,'renter').filter(e=>e.cat===k&&e.task===t).reduce((s,e)=>s+cxAmt(e),0)}
@@ -800,7 +857,7 @@ function couriers(){const s=new Set(Object.entries((FB.roles&&FB.roles.emails)||
 function cxBal(em){const c=(Store.cust||[]).filter(x=>x.courier===em),docs=(Store.cexp||[]).filter(x=>x.by===em),e=docs.flatMap(cxEntries);const got=c.reduce((t,x)=>t+RND(P(x.amount))*(x.type==='ret'?-1:1),0),spent=e.reduce((t,x)=>t+cxAmt(x),0);const last=c.filter(x=>x.type!=='ret').sort((a,b)=>(b.at||0)-(a.at||0))[0]||null;const since=last?e.filter(x=>(x.at||0)>=(last.at||0)).reduce((t,x)=>t+cxAmt(x),0):spent;return{got,spent,bal:got-spent,last,since,c,e,docs}}
 function cxRefresh(force){if(Store.role==='courier'){const a=document.activeElement;if(!force&&a&&a.closest&&a.closest('#view')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;if(view==='courier')renderCourier();return}regBadge();if(view==='register')renderRegTable();else if(view==='custody')drawCust();else if(view==='owners')drawOwners();else if(view==='reports')drawReport()}
 let CX=null,CU={sel:'',mode:'all',month:'',from:'',to:'',q:''};
-const cxBlank=()=>({odo:Object.fromEntries(ODO.map(([k])=>[k,{km:'',img:''}])),odoImg:{},odoDel:[],order:'',date:iso(new Date()),rows:{fuel:{d:'',p:''},toll:{d:'',p:''},trans:{d:'',p:''}},extra:[],owner:{fuel:'',wash:''},notes:'',imgs:[],edit:null});
+const cxBlank=()=>({odo:Object.fromEntries(ODO.map(([k])=>[k,{km:'',img:''}])),odoImg:{},odoDel:[],order:'',renter:'',date:iso(new Date()),rows:{fuel:{d:'',p:''},toll:{d:'',p:''},trans:{d:'',p:''}},extra:[],owner:{fuel:'',wash:''},notes:'',imgs:[],edit:null});
 const cxInp=(p,ph)=>`<input data-cx="${p}" inputmode="decimal" dir="ltr" style="text-align:end;width:100%;min-width:0;box-sizing:border-box;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px;background:#fff" value="${esc(getP(CX,p)??'')}" placeholder="${ph||'0'}">`;
 function cxCalc(){const d={id:'_',by:Store.uid,order:CX.order,rows:CX.rows,extra:CX.extra,owner:CX.owner};const e=cxEntries(d),r=e.filter(x=>x.side==='renter').reduce((t,x)=>t+cxAmt(x),0),o=e.filter(x=>x.side==='owner').reduce((t,x)=>t+cxAmt(x),0);return{r,o,t:r+o}}
 function cxTot(){const el=$('#cxTot');if(!el)return;const c=cxCalc(),b=cxBal(Store.uid),old=CX.edit?cxDocTot((Store.cexp||[]).find(x=>x.id===CX.edit)):0,after=b.bal+old-c.t;el.innerHTML=`على المستأجر: <b>${fmt(c.r)}</b> · على المالك: <b>${fmt(c.o)}</b><br><b>يُخصم من العهدة: ${fmt(c.t)} EGP</b> · الرصيد بعد الحفظ: <b style="color:${after<0?'var(--red)':'var(--grn)'}" dir="ltr">${fmtS(after)}</b>`}
@@ -812,7 +869,7 @@ function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
  ${Store.cxErr==='permission-denied'?'<div class="msg e">لا توجد صلاحية للوصول للعهدة — اطلب من المسؤول تحديث قواعد الحماية.</div>':''}
  <div class="card" style="background:#111;color:#fff;border-color:#111"><div style="color:#bbb;font-size:14px">رصيد العهدة الحالي</div><div dir="ltr" style="text-align:right;font-size:34px;font-weight:800;color:${b.bal<0?'#ff7b7b':'var(--y)'}">${fmtS(b.bal)} <span style="font-size:16px">EGP</span></div><div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:14px"><span>العهدة المستلمة: <b dir="ltr">${fmt(b.got)}</b></span><span>المصروف: <b dir="ltr">${fmt(b.spent)}</b></span>${b.last?`<span>آخر تجديد: ${fd(b.last.date)} (${fmt(RND(P(b.last.amount)))})</span>`:''}</div></div>
  <div class="card"><h2>${CX.edit?'ريكوست حجز '+esc(CX.order):'تسجيل تسليم أو استلام'}</h2>${(()=>{const d=CX.edit&&(Store.cexp||[]).find(z=>z.id===CX.edit);if(!d)return'';return cxSt(d)==='returned'?`<div class="msg e"><b>رجّعه المحاسب للتعديل:</b> ${esc(d.retNote||'—')}<br>عدّل المطلوب واضغط «حفظ التعديلات» — هيتقفل ويرجع للحسابات على طول.</div>`:'<div class="msg o">الريكوست ده محفوظ ولسه مفتوح. كمّل المرحلة التانية، ولما تخلص اضغط «اكتملت المهمة بنجاح».</div>'})()}
- <div class="fs"><div class="f"><label for="cxo">رقم الحجز <span class="req">*</span></label><input id="cxo" data-cx="order" dir="ltr" value="${esc(CX.order)}"></div><div class="f"><label for="cxd">تاريخ بداية الريكوست</label><input id="cxd" type="date" data-cx="date" value="${esc(CX.date)}"></div></div>
+ <div class="fs"><div class="f"><label for="cxo">رقم الحجز <span class="req">*</span></label><input id="cxo" data-cx="order" dir="ltr" value="${esc(CX.order)}"></div><div class="f"><label for="cxr">اسم المستأجر</label><input id="cxr" data-cx="renter" autocomplete="off" value="${esc(CX.renter||'')}" placeholder="اكتب أول حرف واختار"></div><div class="f"><label for="cxd">تاريخ بداية الريكوست</label><input id="cxd" type="date" data-cx="date" value="${esc(CX.date)}"></div></div>
  <h3 style="margin:18px 0 4px">قراءات عداد الكيلومتر</h3><p class="hint">في كل مرحلة بتعملها: اكتب قراءة العداد وارفع صورة واضحة للعداد. سيب المراحل اللي ماعملتهاش فاضية.</p>
  <div class="fs">${ODO.map(([k,l])=>{const v=CX.odo[k]||{},src=CX.odoImg[k]||CIMG[v.img];return`<div class="f" style="border:1px solid var(--line);border-radius:12px;padding:10px"><label><b>${k==='ownOut'||k==='rOut'?'المرحلة 1':'المرحلة 2'}</b> · ${l}</label><input data-cx="odo.${k}.km" inputmode="numeric" dir="ltr" placeholder="قراءة العداد (كم)" value="${esc(v.km||'')}" style="text-align:end">${src&&/^data:image\//.test(src)?`<div class="th" style="margin-top:6px"><img src="${src}" alt=""><button data-act="cxodox" data-k="${k}" aria-label="حذف الصورة">×</button></div>`:`<label class="btn sm g" style="margin-top:6px">+ صورة العداد<input type="file" accept="image/*" capture="environment" data-cxodo="${k}" hidden></label>`}</div>`}).join('')}</div>
  <h3 style="margin:18px 0 4px">على المستأجر — مصاريف التسليم والاستلام</h3><p class="hint">اترك أي خانة فارغة إن لم توجد.</p>
@@ -915,7 +972,7 @@ async function pushEnable(){
   lsSet('innvii_push',1);toast('تم تفعيل الإشعارات على الجهاز ده ✓');render()}catch(e){toast('تعذر تفعيل الإشعارات'+(e&&e.code==='permission-denied'?' — حدّث قواعد الحماية':''))}}
 
 /* ---------- settings ---------- */
-function renderSettings(){setTimeout(checkInstall,0);$('#view').innerHTML=`<div class="hl"><h1>الإعدادات</h1></div>
+function renderSettings(){setTimeout(checkInstall,0);setTimeout(drawDir,0);$('#view').innerHTML=`<div class="hl"><h1>الإعدادات</h1></div>${Store.role==='courier'?'':dirCard()}
  <div class="card"><h2>شعار Innvii الرسمي</h2><p class="hint">ارفع الشعار الرسمي (PNG بخلفية شفافة أو بيضاء). يظهر في رأس التقرير. لا يبتكر النظام شعارًا بديلًا؛ بدون شعار يُكتب اسم Innvii نصًا.</p>
  <div class="logo-pv" style="margin-top:12px">${/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:'<span class="hint">لم يتم رفع شعار.</span>'}<label class="btn y">رفع الشعار<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" id="logoUp" hidden></label>${SET.logo?'<button class="btn r sm" data-act="rmlogo">إزالة</button>':''}</div></div>
  <div class="card"><h2>رابط تقييم التجربة</h2><div class="fs one" style="margin-top:0"><div class="f"><label for="rate">رابط التقييم (مثلًا رابط تقييم Google)</label><input id="rate" dir="ltr" value="${esc(SET.rateUrl||'')}" placeholder="https://g.page/r/..."><span class="hint">يُضاف في رسالة واتساب للمستأجر. لو تركته فارغًا، تطلب الرسالة تقييمًا من 1 إلى 5 بالرد.</span></div></div></div>
@@ -973,6 +1030,7 @@ async function freeId(){let id=nextId();if(Store.db){for(let k=0;k<30;k++){let e
 async function doSave(silent){if(!S.id){S.id=await freeId();S.created=Date.now();S.log=S.log||[];S.log.unshift({at:Date.now(),by:Store.uid||'',a:'created'})}else if(dirty&&!((S.log||[]).length&&Date.now()-S.log[S.log.length-1].at<3000))log('saved');S.updated=Date.now();
  try{for(const id of PEND){if(ATT[id])await Store.putAtt(id,Object.assign({sid:S.id},ATT[id]))}PEND.clear();for(const id of DELQ)await Store.delAtt(id);DELQ.clear();
   await Store.put(S);
+  dirSaveS(S).catch(()=>{});
   try{const oc=opsCalc(S.ops);if(oc.any||oc.tS||evIds(S.ops).length||S.ops.owner||S.ops.ownerPhone||String(S.ops.comm).trim()||Store.opsList.some(x=>x.id===S.id)){const I=S.info;const od=Object.assign(clone(S.ops),{id:S.id,order:String(I.order||'').trim(),renter:String(I.renter||'').trim(),car:[I.make,I.model].filter(Boolean).join(' '),date:String(I.start||'').slice(0,10)||S.ops.date||I.issue||'',stTip:oc.tS||'',updated:Date.now(),by:Store.uid||''});const cur=Store.opsList.find(x=>x.id===S.id);if(cur&&cur.ownerPay)od.ownerPay=cur.ownerPay;else delete od.ownerPay;if(od.ownerPay)S.ops.ownerPay=od.ownerPay;else delete S.ops.ownerPay;await Store.putOps(od)}}catch(e){toast(e&&e.code==='permission-denied'?'تم حفظ التسوية، لكن قسم التسليم والاستلام لم يُحفظ — حدّث قواعد الحماية من الإعدادات':'تعذر حفظ بيانات التسليم والاستلام');dirty=false;render();return true}
   dirty=false;lsDel('innvii_draft');if(!silent)toast('تم حفظ التسوية');render();return true}
  catch(e){if(e&&e.code==='permission-denied'){toast('ليست لديك صلاحية لهذا الإجراء — ربما اعتمد المراجع التسوية. افتحها من السجل مجددًا.');return false}toast(e&&(e.code==='quota'||e.code==='quota_exceeded')?'مساحة الحفظ ممتلئة — احذف مرفقات أو تسويات قديمة أو صدّر نسخة احتياطية':'تعذر الحفظ — أعد المحاولة');return false}}
@@ -1003,10 +1061,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   const wasRet=old&&cxSt(old)==='returned',done=wantDone||wasRet;
   if(wantDone){const has=k=>odoK.some(([x])=>x===k);if(!has('rOut')||!has('rIn')){toast('قبل ما تقفل الريكوست لازم قراءة العداد وصورته عند التسليم للمستأجر وعند الاستلام منه');return}
    if(!await confirmDlg('تأكيد: الريكوست هيتقفل ويروح للحسابات، ومش هتقدر تعدّله تاني إلا لو المحاسب رجّعهولك.','اكتملت المهمة بنجاح'))return}
-  const doc=Object.assign({},old?clone(old):{},{id:old?old.id:'CX-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:Store.uid||'',name:cxName(Store.uid),order:o,date:CX.date||iso(new Date()),rows:clone(CX.rows),extra:CX.extra.filter(x=>RND(P(x.d))||RND(P(x.p))).map(x=>({desc:String(x.desc).trim(),d:x.d,p:x.p})),owner:clone(CX.owner),notes:String(CX.notes||'').trim(),imgs:CX.imgs||[],odo:{},at:old?(old.at||Date.now()):Date.now(),updated:Date.now(),status:done?'done':'open'});
+  const doc=Object.assign({},old?clone(old):{},{id:old?old.id:'CX-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:Store.uid||'',name:cxName(Store.uid),order:o,renter:String(CX.renter||'').trim(),date:CX.date||iso(new Date()),rows:clone(CX.rows),extra:CX.extra.filter(x=>RND(P(x.d))||RND(P(x.p))).map(x=>({desc:String(x.desc).trim(),d:x.d,p:x.p})),owner:clone(CX.owner),notes:String(CX.notes||'').trim(),imgs:CX.imgs||[],odo:{},at:old?(old.at||Date.now()):Date.now(),updated:Date.now(),status:done?'done':'open'});
   if(done){doc.doneAt=Date.now();if(doc.nt)delete doc.nt.done}
   b.disabled=true;try{for(const[k] of odoK){const v=CX.odo[k];let img=v.img||'';if(CX.odoImg[k]){img='CI-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await Store.putCimg(img,{by:Store.uid||'',order:o,data:CX.odoImg[k],at:Date.now()});CIMG[img]=CX.odoImg[k];if(v.img)CX.odoDel.push(v.img)}doc.odo[k]={km:String(v.km).trim(),img}}
-   await Store.putCx(doc);for(const id of CX.odoDel||[])Store.delCimg(id);
+   await Store.putCx(doc);for(const id of CX.odoDel||[])Store.delCimg(id);if(doc.renter)dirAdd('renter',{name:doc.renter}).catch(()=>{});
    if(done)for(const t of (Store.tasks||[]).filter(t=>t.courier===Store.uid&&t.status!=='done'&&normO(t.order)===normO(o))){try{await Store.putTask(Object.assign(clone(t),{status:'done',doneAt:Date.now()}))}catch(e){}}
    if(done){CX=cxBlank();toast(wasRet&&!wantDone?'تم حفظ التعديلات ورجع للحسابات ✓':'✅ اكتملت المهمة بنجاح — الريكوست راح للحسابات')}else{await cxLoad(doc);toast('تم الحفظ — الريكوست لسه مفتوح، كمّل عليه بعد الاستلام')}
    renderCourier()}catch(x){b.disabled=false;toast(x&&x.code==='permission-denied'?'لا توجد صلاحية — يمكن الريكوست اتقفل، أو قواعد الحماية محتاجة تحديث':'تعذر الحفظ — تحقق من الاتصال')}return}
@@ -1015,7 +1073,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='cusel'){CU.sel=b.dataset.e||'';renderCust();window.scrollTo(0,0);return}
  if(a==='curenew'){cuRenewDlg(b.dataset.e);return}
  if(a==='cudel'){const x=(Store.cust||[]).find(z=>z.id===b.dataset.id);if(!x)return;if(!await confirmDlg(`حذف حركة العهدة (${fmt(RND(P(x.amount)))} جنيه)؟`,'حذف',true))return;try{await Store.delCust(x.id);drawCust()}catch(y){toast('تعذر الحذف')}return}
- if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
+ if(a==='dvk'){DV.k=b.dataset.k;renderSettings();return}
+ if(a==='dvedit'){dirEditDlg(b.dataset.id);return}
+ if(a==='dvdel'){const d=(Store.dir||[]).find(x=>x.id===b.dataset.id);if(!d)return;if(!await confirmDlg('حذف «'+dirLabel(d)+'» من قاعدة البيانات؟ التسويات القديمة مش هتتأثر.','حذف'))return;try{await Store.delDir(d.id);toast('اتحذف');renderSettings()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية':'تعذر الحذف')}return}
+ if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;{const o=normO(b.dataset.o),cd=(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter),tk=(Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter);const rn=(cd&&cd.renter)||(tk&&tk.renter)||'';if(rn){S.info.renter=rn;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(rn)&&d.phone);if(r)S.info.phone=r.phone}}dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
  if(a==='tknew'){TK=tkBlank();drawTkForm();const o=$('#tko');if(o){o.scrollIntoView({behavior:'smooth',block:'center'});o.focus()}return}
  if(a==='tkcancel'){TK=tkBlank();drawTkForm();return}
  if(a==='tkedit'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;const g=t.grp||t.id,legs=(Store.tasks||[]).filter(x=>(x.grp||x.id)===g);const d=legs.find(x=>x.type==='d'),p=legs.find(x=>x.type==='p');
@@ -1029,11 +1090,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
     const doc=Object.assign({},old||{},base,{id:L.id||'TK-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+k,type:k,at:L.at,place:String(L.place||'').trim(),courier:cour});
     if(!old){doc.created=Date.now();doc.sent={};doc.status='open'}else if(old.courier!==doc.courier||old.at!==doc.at){doc.sent={};doc.status='open'}
     await Store.putTask(doc)}
+   if(String(T.renter||'').trim())dirAdd('renter',{name:String(T.renter).trim()}).catch(()=>{});
    TK=tkBlank();toast((dc||pcour)?'تم الحفظ — الإشعار هيوصل للمندوب خلال ساعة':'تم الحفظ — حدد المندوب بعدين من «تعديل»');renderSched()}catch(x){b.disabled=false;toast(x&&x.code==='permission-denied'?'لا توجد صلاحية — حدّث قواعد الحماية':'تعذر الحفظ')}return}
  if(a==='tkdelgrp'){if(!TK||!TK.grp)return;if(!await confirmDlg(`حذف التسليم والاستلام لحجز ${TK.order}؟`,'حذف',true))return;try{for(const t of (Store.tasks||[]).filter(x=>(x.grp||x.id)===TK.grp))await Store.delTask(t.id);TK=tkBlank();renderSched()}catch(x){toast('تعذر الحذف')}return}
  if(a==='tkdone'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;try{await Store.putTask(Object.assign(clone(t),{status:'done',doneAt:Date.now()}));toast('تمام ✓');if(view==='sched')drawSched();else cxRefresh(true)}catch(x){toast('تعذر الحفظ')}return}
  if(a==='tkdel'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;if(!await confirmDlg(`حذف ${TKT[t.type]||''} حجز ${t.order}؟`,'حذف',true))return;try{await Store.delTask(t.id);drawSched()}catch(x){toast('تعذر الحذف')}return}
- if(a==='tkuse'){const d=cxMine(b.dataset.o);if(d){await cxOpen(d,true);return}CX=cxBlank();CX.order=b.dataset.o;renderCourier();const o=$('#cxo');if(o)o.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(a==='tkuse'){const d=cxMine(b.dataset.o);if(d){await cxOpen(d,true);return}CX=cxBlank();CX.order=b.dataset.o;{const t=(Store.tasks||[]).find(x=>normO(x.order)===normO(b.dataset.o)&&x.renter);if(t)CX.renter=t.renter}renderCourier();const o=$('#cxo');if(o)o.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(a==='pushon'){await pushEnable();return}
  if(a==='close'){closeModal();return}
  if(a==='step'){step=+b.dataset.s;render();scrollTo(0,0);return}
@@ -1111,7 +1173,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='install'){const ds=await use('desktop');try{await ds.install.request()}catch(x){toast('لم يكتمل التثبيت')}checkInstall();return}
 });
 
-document.addEventListener('input',e=>{const el=e.target;
+document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);else if(AC)acHide();
+ if(el.dataset.dv){DV[el.dataset.dv]=el.value;drawDir();return}
  if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();return}
  if(el.dataset.cu){CU[el.dataset.cu]=el.value;if(el.dataset.cu==='mode'){if(CU.mode==='month'&&!CU.month)CU.month=curMonth();drawCust()}else drawCuItems();return}
  if(el.dataset.tk){if(!TK)return;const k=el.dataset.tk;setP(TK,k,el.type==='checkbox'?el.checked:el.value);
@@ -1160,5 +1223,5 @@ function stackLabels(){document.querySelectorAll('table.stack').forEach(t=>{cons
 new MutationObserver(stackLabels).observe($('#view'),{childList:true,subtree:true});
 function navFocus(){const on=document.querySelector('.nav button.on'),n=document.querySelector('.nav');if(on&&n&&n.scrollWidth>n.clientWidth){n.scrollLeft+=on.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-on.offsetWidth)/2}}
 if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-Store.init().then(()=>{{const n=document.querySelector('.nav');if(n)n.style.visibility=''}if(Store.role==='courier'){view='courier';lsDel('innvii_draft');render();return}const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
+Store.init().then(()=>{{let n=0;const iv=setInterval(()=>{if(++n>30||dirFilled){clearInterval(iv);return}dirBackfill()},2000)}{const n=document.querySelector('.nav');if(n)n.style.visibility=''}if(Store.role==='courier'){view='courier';lsDel('innvii_draft');render();return}const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
 }

@@ -22,6 +22,10 @@ service cloud.firestore {
       allow create, delete: if staff();
       allow update: if staff() || (courier() && resource.data.courier == em() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
     }
+    match /dir/{id} {
+      allow read, create, update: if anyMember();
+      allow delete: if staff();
+    }
     match /push/{id} {
       allow create, update: if anyMember() && request.resource.data.by == em();
       allow delete: if anyMember() && resource.data.by == em();
