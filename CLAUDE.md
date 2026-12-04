@@ -29,6 +29,7 @@ admin (everything + users/settings) · reviewer (approves, can edit after approv
 - Rental day = 24 h from pickup.
 - Late return: up to 4 hours at 150 EGP/hour, a new hour counts only after more than 30 minutes; more than 4 hours = a full day at the daily rate; each full 24 h late = one day. A manual amount overrides.
 - Downtime: max 14 chargeable days in total.
+- Accident with remaining paid rental days: chargeable downtime (max 14) is covered by those days; surplus days × daily rate are credited to the renter ("amounts paid and credited"), missing days × rate are charged. Extra accident expenses (towing…) are charged in full. A settlement with an accident prints as a letter in three parts: amounts paid and credited, accident expenses, net settlement.
 - Final deposit settlement after 14 working days (Sun–Thu).
 - Owner share: wash, fuel difference, damages, accidents, fines in full; mileage and late return after Innvii's per-owner commission (e.g. 20% or 23%); courier tip and other charges are not the owner's. Courier expenses on the owner side are deducted from owner dues.
 - Delivery/pickup: revenue minus courier expenses (tip, fuel for out-of-governorate, tolls, transport) = company profit; each request counts in the month it starts.

@@ -224,3 +224,10 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 
 .busy{position:fixed;inset:0;z-index:250;background:rgba(255,255,255,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut)}
 .busy img{width:120px;height:120px}
+
+.sh-let{margin:16px 0 4px;font-size:14px;line-height:1.85;color:#222}
+.sh-let p{margin:0 0 6px}
+.sh-let .to{font-size:19px;font-weight:700;color:#111;border-bottom:3px solid var(--y);display:inline-block;padding-bottom:2px;margin-bottom:8px}
+.sh-let .subj{background:#fff5d1;border-inline-start:5px solid #111;border-radius:10px;padding:8px 14px;font-weight:700;color:#111;margin:10px 0}
+.sh-let .cl{text-align:center;font-weight:700;background:#fff5d1;border-radius:999px;padding:6px 14px;margin:12px auto 6px;max-width:420px}
+.sh-let .sg{font-weight:700;color:#111}

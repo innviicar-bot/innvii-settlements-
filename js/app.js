@@ -22,15 +22,15 @@ const dN=n=>n===1?'يوم واحد':n===2?'يومان':`${n} ${dW(n)}`;
 const durT=(m,en)=>{const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60,o=[];if(d)o.push(en?`${d} d`:dN(d));if(h)o.push(en?`${h} h`:`${h} ساعة`);if(mi||!o.length)o.push(en?`${mi} min`:`${mi} دقيقة`);return o.join(en?' ':' و')};
 const addWD=(s,n)=>{const d=pd(s);if(!d)return null;let k=0;while(k<n){d.setDate(d.getDate()+1);const w=d.getDay();if(w!==5&&w!==6)k++}return d};
 const join=(...a)=>a.filter(x=>x!=null&&String(x).trim()!=='').join(' — ');
-const K={tip:['إكرامية المندوب','Courier tip'],wash:['غسيل وتنظيف السيارة','Car wash & cleaning'],fine:['مخالفة مرورية','Traffic violation'],km:['فرق الكيلومترات','Excess mileage'],fuel:['فرق الوقود','Fuel difference'],delay:['التأخير في تسليم السيارة','Late return'],parking:['رسوم الانتظار','Waiting / parking fees'],damage:['تلفيات السيارة','Vehicle damage'],excess:['تحملات الحادث','Accident excess'],repair:['تكاليف الإصلاح','Repair costs'],down:['توقف السيارة أثناء الإصلاح','Vehicle downtime during repair'],other:['مصروفات أخرى','Other charges']};
-const ORDER=['wash','fine','km','fuel','delay','tip','parking','damage','excess','repair','down','other'];
+const K={tip:['إكرامية المندوب','Courier tip'],wash:['غسيل وتنظيف السيارة','Car wash & cleaning'],fine:['مخالفة مرورية','Traffic violation'],km:['فرق الكيلومترات','Excess mileage'],fuel:['فرق الوقود','Fuel difference'],delay:['التأخير في تسليم السيارة','Late return'],parking:['رسوم الانتظار','Waiting / parking fees'],damage:['تلفيات السيارة','Vehicle damage'],excess:['تحملات الحادث','Accident excess'],repair:['تكاليف الإصلاح','Repair costs'],accx:['مصروفات إضافية للحادث','Additional accident expenses'],down:['توقف السيارة أثناء الإصلاح','Vehicle downtime during repair'],other:['مصروفات أخرى','Other charges']};
+const ORDER=['wash','fine','km','fuel','delay','tip','parking','damage','excess','repair','accx','down','other'];
 const CR={over:['مبالغ زائدة سبق سدادها','Overpaid amount'],refund:['مبالغ مستحقة الرد','Refundable amount'],comp:['تعويض معتمد','Approved compensation'],prior:['تسوية مالية سابقة','Prior settlement adjustment'],other:['مبلغ مستحق للمستأجر','Amount due to renter']};
 const NETL={refund:['صافي المبلغ المستحق الرد للمستأجر','Net amount refundable to the renter'],pay:['صافي المبلغ المستحق السداد من المستأجر','Net amount payable by the renter'],even:['تمت التسوية دون وجود مبالغ مالية مستحقة لأي طرف','Settled with no amounts due to either party']};
 const ST={draft:['مسودة','Draft'],review:['بانتظار المراجعة','Awaiting review'],returned:['مرتجعة للتعديل','Returned for changes'],approved:['معتمدة','Approved'],sent:['تم إرسالها للمستأجر','Sent to renter'],await_refund:['في انتظار رد مبلغ التأمين','Awaiting deposit refund'],refunded:['تم رد المبلغ','Refunded'],await_payment:['في انتظار سداد المستأجر','Awaiting renter payment'],paid:['تم السداد','Paid'],closed:['مغلقة','Closed']};
 const LOCKED=['approved','sent','await_refund','refunded','await_payment','paid','closed'];
 const DOWN_CAP=14;
 let SET={logo:'',color:'#FFC800'},ATT={};
-const hasAcc=a=>!!(a&&(a.date||String(a.desc||'').trim()||String(a.damage||'').trim()||a.report||P(a.excess)||P(a.repair)||num(a.dtDays)>0||String(a.notes||'').trim()||(a.files||[]).length));
+const hasAcc=a=>!!(a&&(a.date||String(a.desc||'').trim()||String(a.damage||'').trim()||a.report||P(a.excess)||P(a.repair)||num(a.dtDays)>0||(a.ex||[]).some(x=>P(x.amount))||String(a.notes||'').trim()||(a.files||[]).length));
 
 const OPSR=[['tip','إكرامية المندوب'],['fuel','بنزين (توصيل محافظات)'],['toll','كارتات مطار / طريق'],['trans','مواصلات (عودة بعد التسليم / ذهاب للاستلام)']];
 const blankOps=()=>({ev:{kmOut:[],kmIn:[],fuelOut:[],fuelIn:[],delay:[]},owner:'',ownerPhone:'',comm:'',date:'',revD:'',revP:'',rows:{tip:{d:'',p:''},fuel:{d:'',p:''},toll:{d:'',p:''},trans:{d:'',p:''},wash:{d:'',p:''}},extra:[],notes:''});
@@ -94,8 +94,14 @@ function calc(s){
  // accidents
  s.acc.forEach((a,i)=>{const tagA=join(`حادث ${fd(a.date)||(i+1)}`,a.report?`محضر ${a.report}`:''),tagE=join(`Accident ${fd(a.date)||(i+1)}`,a.report?`Report ${a.report}`:'');
   add('excess',P(a.excess),tagA,tagE);add('repair',P(a.repair),tagA,tagE);
-  const ad=dt(a.dtDays,a.dtRate,`توقف الحادث ${i+1}`);r.x.acc[i]=ad;
-  add('down',ad.a,join(tagA,`${fmtN(ad.d)} يوم × ${fmt(P(a.dtRate))} ج.م`),join(tagE,`${fmtN(ad.d)} days × EGP ${fmt(P(a.dtRate))}`))});
+  (a.ex||[]).forEach(x=>add('accx',P(x.amount),join(tagA,String(x.desc||'').trim()),join(tagE,String(x.desc||'').trim())));
+  const ad=dt(a.dtDays,a.dtRate,`توقف الحادث ${i+1}`);r.x.acc[i]=ad;const rt=P(a.dtRate);
+  // remaining paid rental days cover the chargeable downtime: any surplus is credited to the renter, any shortfall is charged
+  if(String(a.paid??'').trim()!==''&&ad.d>0){const pd=num(a.paid),df=pd-ad.d;ad.paid=pd;
+   if(df>0){const v=Math.round(df*rt);ad.cr=v;if(v>0)r.credits.push({key:'dtcr',ar:'رصيد أيام الإيجار المدفوعة',en:'Prepaid rental days credit',d:`مقابل ${fmtN(df)} أيام إضافية عن مدة الـ ${fmtN(ad.d)} يومًا لتوقف السيارة أثناء الإصلاح، بواقع ${fmt(rt)} جنيه يوميًا`,dEn:`${fmtN(df)} extra days beyond the ${fmtN(ad.d)}-day repair downtime at EGP ${fmt(rt)} per day`,amt:v})}
+   else if(df<0){ad.a=Math.round(-df*rt);add('down',ad.a,join(tagA,`${fmtN(-df)} يوم توقف زيادة عن أيام الإيجار المدفوعة المتبقية × ${fmt(rt)} ج.م`),join(tagE,`${fmtN(-df)} downtime days beyond the remaining paid days × EGP ${fmt(rt)}`))}
+   else ad.a=0}
+  else add('down',ad.a,join(tagA,`${fmtN(ad.d)} يوم × ${fmt(rt)} ج.م`),join(tagE,`${fmtN(ad.d)} days × EGP ${fmt(rt)}`))});
  s.repair.forEach(x=>add('repair',P(x.amount),String(x.desc||'').trim()));
  add('down',sd.a,join(`${fmtN(sd.d)} يوم × ${fmt(P(s.down.rate))} ج.م`,s.down.desc),join(`${fmtN(sd.d)} days × EGP ${fmt(P(s.down.rate))}`,s.down.desc));
  s.other.forEach(x=>add('other',P(x.amount),String(x.desc||'').trim()));
@@ -126,7 +132,10 @@ function accBlocks(s,lang,T,r){
   if(P(a.excess))kv(T('قيمة تحملات الحادث','Accident excess'),`<span dir="ltr">EGP ${fmt(P(a.excess))}</span>`);
   if(P(a.repair))kv(T('قيمة الإصلاح المستحقة','Repair amount due'),`<span dir="ltr">EGP ${fmt(P(a.repair))}</span>`);
   const ad=r.x.acc[i]||{d:0,a:0};
+  (a.ex||[]).filter(x=>P(x.amount)).forEach(x=>kv(esc(String(x.desc||'').trim())||T('مصروف إضافي للحادث','Additional accident expense'),`<span dir="ltr">EGP ${fmt(P(x.amount))}</span>`));
   if(ad.d>0)kv(T('أيام توقف السيارة','Downtime days'),fmtN(ad.d));
+  if(ad.paid!=null)kv(T('أيام الإيجار المدفوعة المتبقية','Remaining paid rental days'),fmtN(ad.paid));
+  if(ad.cr>0)kv(T('رصيد لصالح المستأجر','Credit to the renter'),`<span dir="ltr">EGP ${fmt(ad.cr)}</span>`);
   if(ad.a>0)kv(T('تكلفة توقف السيارة','Downtime cost'),`<span dir="ltr">EGP ${fmt(ad.a)}</span>`);
   kv(T('ملاحظات','Notes'),ml(a.notes));
   const fl=(a.files||[]).map(id=>ATT[id]).filter(Boolean);
@@ -135,7 +144,7 @@ function accBlocks(s,lang,T,r){
   const phH=ph.length?`<div class="sh-ph" data-b>${ph.map(x=>`<img src="${x.data}" alt="">`).join('')}</div>`:'';
   return `<div class="sh-acc"><h3 data-b>${T('حادث','Accident')} ${i+1}</h3>${it.join('')}${phH}</div>`}).join('')}
 
-const OWN={wash:'full',fine:'full',fuel:'full',damage:'full',excess:'full',repair:'full',down:'full',km:'comm',delay:'comm',tip:'none',other:'none',parking:'none'};
+const OWN={wash:'full',fine:'full',fuel:'full',damage:'full',excess:'full',repair:'full',accx:'full',down:'full',km:'comm',delay:'comm',tip:'none',other:'none',parking:'none'};
 const OWNL={full:'كامل القيمة',comm:'بعد خصم عمولة Innvii',none:'لا يخص المالك',cx:'يُخصم من مستحق المالك'};
 function ownerInfo(s,o){o=o||s.ops||{};const I=s.info||{};const c=String(o.comm??'').trim()!==''?o.comm:(I.comm??'');return{name:String(o.owner||I.owner||'').trim(),phone:String(o.ownerPhone||'').trim(),comm:String(c??'').trim()}}
 function ownerCalc(s,r,o){r=r||calc(s);const oi=ownerInfo(s,o),has=oi.comm!=='',pct=has?Math.min(100,Math.max(0,num(oi.comm))):null;const rows=[];let tot=0,comm=0,pend=0;
@@ -149,15 +158,24 @@ function reportHTML(s,lang,opt={}){
  const sec=(t,rows,cur=true)=>`<div class="sh-sec"><div class="sh-h" data-b><span>${t}</span>${cur?'<span>EGP</span>':''}</div>${rows}</div>`;
  const logo=/^data:image\//.test(SET.logo||'')?`<img src="${SET.logo}" alt="Innvii">`:`<div class="sh-name">Innvii</div>`;
  const acc=opt.mode==='acc';
- const title=acc?T('تقرير الحادث والتلفيات','Accident & Damage Report'):(en?'Innvii | Final Settlement Statement':'Innvii | بيان التسوية المالية النهائية');
- const sub=acc?'':(en?'':'Final Settlement Statement');
+ const title=acc?T('تقرير الحادث والتلفيات','Accident & Damage Report'):s.acc.some(hasAcc)?(en?'Innvii | Accident Settlement':'Innvii | التسوية المالية – حادث السيارة'):(en?'Innvii | Final Settlement Statement':'Innvii | بيان التسوية المالية النهائية');
+ const sub=acc?'':(en?'':s.acc.some(hasAcc)?'Accident Settlement Statement':'Final Settlement Statement');
  const draft=LOCKED.includes(s.status)||acc?'':`<span class="sh-draft">${en?'Draft — not approved':both?'مسودة — غير معتمدة · Draft':'مسودة — غير معتمدة'}</span>`;
  const period=I.start&&I.end?(en?`<span dir="ltr">${fdt(I.start)} – ${fdt(I.end)}</span>`:`من <span dir="ltr">${fdt(I.start)}</span> إلى <span dir="ltr">${fdt(I.end)}</span>`):'';
  const car=esc([I.make,I.model].map(x=>String(x||'').trim()).filter(Boolean).join(' '));
  const meta=[[T('تاريخ التسوية','Settlement date'),fd(I.issue)?`<span dir="ltr">${fd(I.issue)}</span>`:''],[T('رقم الحجز','Booking No.'),esc(String(I.order||'').trim())],[T('اسم المستأجر','Renter name'),esc(String(I.renter||'').trim())],[T('السيارة','Vehicle'),car],[T('رقم اللوحة','Plate No.'),esc(String(I.plate||'').trim())],[T('مدة الإيجار','Rental period'),acc?'':period],[T('موعد الإرجاع الفعلي','Actual return time'),!acc&&fd(I.ret)?`<span dir="ltr">${fdt(I.ret)}</span>`:'']].filter(m=>m[1]);
  let h=`<div class="sheet${en?' ltr':''}" dir="${en?'ltr':'rtl'}"><div class="sh-hd" data-b><div class="sh-logo">${logo}</div><div class="sh-tt"><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}${draft}</div></div>`;
  h+=`<div class="sh-meta" data-b>${meta.map(m=>`<div><span class="k">${m[0]}</span><span class="v">${m[1]}</span></div>`).join('')}</div>`;
- if(acc){h+=accBlocks(s,lang,T,r)}else{
+ const AL=!acc&&s.acc.some(hasAcc);
+ if(acc){h+=accBlocks(s,lang,T,r)}else if(AL){const nm=esc(String(I.renter||'').trim()),on=esc(String(I.order||'').trim());
+  h+=`<div class="sh-let" data-b><p class="to">${T('السيد/ ','Dear ')}${nm}</p><p>${T('تحية طيبة وبعد،','Greetings,')}</p><div class="subj">${T(`الموضوع: التسوية المالية للحجز رقم (${on}) – حادث السيارة`,`Subject: Financial settlement for booking No. (${on}) – vehicle accident`)}</div><p>${T('بالإشارة إلى الحادث الذي وقع خلال فترة استئجار السيارة، وبعد مراجعة المستندات والمطالبة المالية الصادرة من التوكيل، نود إحاطة سيادتكم بتفاصيل التسوية المالية، وذلك على النحو التالي:','With reference to the accident that occurred during the rental period, and after reviewing the documents and the claim issued by the dealer, please find the settlement details below:')}</p></div>`;
+  const c1=[];if(r.dep>0)c1.push(row(T('مبلغ التأمين','Security deposit'),'',amt(r.dep),'','dep'));r.credits.forEach(c=>c1.push(row(T(c.ar,c.en),esc(en?(c.dEn||c.d):c.d),amt(c.amt),'','cr')));c1.push(row(T('الإجمالي','Total'),'',amt(r.bal),'tot'));
+  h+=sec(T('أولًا: المبالغ المسددة والمحتسبة','First: amounts paid and credited'),c1.join(''));
+  const onlyAcc=r.lines.every(l=>['excess','repair','accx','down'].includes(l.key));
+  const c2=r.lines.map(l=>row(T(l.key==='excess'?'قيمة تحملات الحادث وفقًا لمطالبة التوكيل':l.ar,l.en),esc(en?l.dEn:l.dAr),amt(l.amt),'',l.key));r.disc.forEach(d=>c2.push(row(T('خصم / إعفاء معتمد','Approved discount / waiver'),esc(d.d),`<span dir="ltr">(${fmt(d.amt)})</span>`,'disc','disc')));c2.push(row(T('إجمالي المصروفات','Total expenses'),'',amt(r.netDed),'tot'));
+  h+=sec(onlyAcc?T('ثانيًا: مصروفات الحادث','Second: accident expenses'):T('ثانيًا: مصروفات الحادث والاستقطاعات','Second: accident expenses and deductions'),c2.join(''));
+  h+=sec(T('ثالثًا: صافي التسوية المالية','Third: net settlement'),row(T('إجمالي المصروفات','Total expenses'),'',amt(r.netDed))+row(T('يُخصم منها المبالغ المسددة والمحتسبة','Less: amounts paid and credited'),'',`<span dir="ltr">(${fmt(r.bal)})</span>`,'disc'))}
+ if(!acc){if(!AL){
   if(r.dep>0||r.gross>0){const kf=[[T('مبلغ التأمين المدفوع','Deposit paid'),r.dep],[T('إجمالي الخصومات','Total deductions'),r.netDed],[r.net>=0?T('المبلغ المتبقي','Remaining amount'):T('المستحق على المستأجر','Due from renter'),Math.abs(r.net)]].filter(x=>x[1]>0);
    if(kf.length>1)h+=`<div class="sh-kf" data-b>${kf.map((x,i)=>`<div class="${i===kf.length-1?'on':''}"><span class="k">${x[0]}</span><span class="v" dir="ltr">EGP ${fmt(x[1])}</span></div>`).join('')}</div>`}
   if(r.lines.length){const rows=r.lines.map(l=>row(T(l.ar,l.en),esc(en?l.dEn:l.dAr),amt(l.amt),'',l.key));
@@ -171,7 +189,7 @@ function reportHTML(s,lang,opt={}){
   if(r.credits.length&&r.dep>0)sm.push(row(T('إجمالي رصيد المستأجر','Total renter balance'),'',amt(r.bal),'','sumbal'));
   if(r.netDed>0)sm.push(row(T(r.disc.length?'يُخصم: صافي الاستقطاعات':'يُخصم: إجمالي الاستقطاعات',r.disc.length?'Less: net deductions':'Less: total deductions'),'',`<span dir="ltr">(${fmt(r.netDed)})</span>`,'disc','sumded'));
   if(r.net!==0)sm.push(row(r.net>=0?T('المبلغ المتبقي بعد الخصومات','Remaining amount after deductions'):T('الاستقطاعات التي تتجاوز رصيد المستأجر','Deductions exceeding renter balance'),'',amt(Math.abs(r.net)),'tot','sumnet'));
-  if(sm.length>1)h+=sec(T('ملخص التسوية','Settlement summary'),sm.join(''));
+  if(sm.length>1)h+=sec(T('ملخص التسوية','Settlement summary'),sm.join(''))}
   const nl=NETL[r.state],tr=s.transfer||{},done=(tr.date||tr.receipt)&&LOCKED.includes(s.status)&&((r.state==='refund')||(r.state==='pay'&&['paid','closed'].includes(s.status)));
   const doneL=done?(r.state==='refund'?T(`تم تحويل المبلغ${tr.date?' بتاريخ '+fd(tr.date):''}`,`Transferred${tr.date?' on '+fd(tr.date):''}`):T(`تم استلام السداد بتاريخ ${fd(tr.date)}`,`Payment received on ${fd(tr.date)}`)):'';
   h+=`<div class="sh-net" data-b><div class="nl">${T(nl[0],nl[1])}${doneL?`<div class="dn">${doneL}</div>`:''}</div>${r.state==='even'?'':`<div class="v"><span dir="ltr">EGP ${fmt(Math.abs(r.net))}</span></div>`}</div>`;
@@ -181,6 +199,7 @@ function reportHTML(s,lang,opt={}){
    if(rc&&!/^data:image\//.test(rc.data||''))add2(T('إيصال التحويل','Transfer receipt'),esc(rc.name));
    const img=rc&&/^data:image\//.test(rc.data||'')?`<div class="sh-rc" data-b><span class="k">${T('إيصال التحويل البنكي','Bank transfer receipt')}</span><img src="${rc.data}" alt=""></div>`:'';
    h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('بيانات التحويل','Transfer details')}</span></div>${kv.join('')}${img}</div>`}
+  if(AL)h+=`<div class="sh-let" data-b><p>${T('نرجو من سيادتكم التكرم بمراجعة تفاصيل التسوية والمستندات المرفقة'+(r.state==='pay'?'، والتفضل بسداد المبلغ المتبقي لاستكمال إجراءات إغلاق التسوية المالية الخاصة بالحجز.':'.'),'Kindly review the settlement details and the attached documents'+(r.state==='pay'?', and settle the remaining amount to close the settlement for this booking.':'.'))}</p><p>${T('ونؤكد حرصنا الدائم في Innvii على التعامل بكل شفافية ووضوح، مع الحفاظ على حقوق جميع الأطراف وفقًا لشروط وأحكام التعاقد.','At Innvii we remain committed to transparency and to protecting the rights of all parties under the rental terms.')}</p><p class="cl">${T('وتفضلوا بقبول فائق الاحترام والتقدير.','Kind regards,')}</p><p class="sg">${T('فريق Innvii لخدمة العملاء','Innvii Customer Care Team')}</p></div>`;
   if(String(s.notes||'').trim())h+=sec(T('ملاحظات','Notes'),`<div class="sh-notes" data-b>${esc(String(s.notes).trim())}</div>`,false);
   {const fd2=s.fines.map((f,i)=>({f,i,fl:(f.files||[]).map(id=>ATT[id]).filter(Boolean)})).filter(x=>x.fl.length&&P(x.f.amount)>0);
    if(fd2.length)h+=`<div class="sh-sec"><div class="sh-h" data-b><span>${T('مستندات المخالفات المرورية','Traffic violation documents')}</span></div>${fd2.map(x=>{const ph=x.fl.filter(a=>/^data:image\//.test(a.data||'')),dc=x.fl.filter(a=>!/^data:image\//.test(a.data||''));
@@ -222,7 +241,7 @@ const lsGet=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
 const STEPS=['بيانات المستأجر والحجز','البنود والمبالغ','المراجعة والاعتماد','التصدير والإرسال'];
-const TPL={credits:{type:'over',desc:'',amount:''},wash:{desc:'',amount:''},fines:{date:'',type:'',amount:'',notes:'',files:[]},damage:{desc:'',amount:''},repair:{desc:'',amount:''},parking:{desc:'',amount:''},other:{desc:'',amount:''},disc:{desc:'',amount:''},acc:{date:'',desc:'',damage:'',report:'',excess:'',repair:'',dtDays:'',dtRate:'',notes:'',files:[]}};
+const TPL={credits:{type:'over',desc:'',amount:''},wash:{desc:'',amount:''},fines:{date:'',type:'',amount:'',notes:'',files:[]},damage:{desc:'',amount:''},repair:{desc:'',amount:''},parking:{desc:'',amount:''},other:{desc:'',amount:''},disc:{desc:'',amount:''},acc:{date:'',desc:'',damage:'',report:'',excess:'',repair:'',dtDays:'',dtRate:'',paid:'',ex:[],notes:'',files:[]}};
 const FUEL=[['','—'],['0/8','0/8 (فارغ)'],['1/8','1/8'],['2/8','2/8 (ربع)'],['3/8','3/8'],['4/8','4/8 (نصف)'],['5/8','5/8'],['6/8','6/8 (ثلاثة أرباع)'],['7/8','7/8'],['8/8','8/8 (ممتلئ)']];
 let S=blank(),view='editor',step=1,dirty=false,PEND=new Set(),DELQ=new Set(),waEdited=false,DL=null;
 
@@ -446,7 +465,8 @@ function step2(){const lk=isLocked();
  const fuel=`<details class="card"${P(S.fuel.amount)?' open':''}><summary>فرق الوقود<span class="badge" data-sum="fuel"></span></summary><div class="bd"><div class="fs">${F('قيمة فرق الوقود (EGP)','fuel.amount',{n:1})}</div>${evBox('fuel')}</div></details>`;
  const delay=`<details class="card"${P(S.delay.manual)||calc(S).by.delay?' open':''}><summary>التأخير في تسليم السيارة<span class="badge" data-sum="delay"></span></summary><div class="bd"><p class="hint">يُحسب تلقائيًا من موعد نهاية الحجز وموعد الإرجاع الفعلي (الخطوة 1): حتى 4 ساعات × 150 ج.م للساعة (الساعة الجديدة تُحسب بعد مرور 30 دقيقة)، وأكثر من 4 ساعات = يوم كامل بسعر الإيجار اليومي.</p><div class="fs" style="margin-top:10px">${F('قيمة يدوية بدل الحساب (اختياري)','delay.manual',{n:1})}</div><div class="calc" data-o="delay"></div>${evBox('delay')}</div></details>`;
  const accs=S.acc.map((a,i)=>`<div class="acc"><div class="acc-h"><b>حادث ${i+1}</b>${lk?'':`<button class="btn sm r" data-act="del" data-k="acc" data-i="${i}">حذف الحادث</button>`}</div><div class="fs">
- ${F('تاريخ الحادث',`acc.${i}.date`,{type:'date'})}${F('رقم محضر الحادث',`acc.${i}.report`)}${F('قيمة تحملات الحادث (EGP)',`acc.${i}.excess`,{n:1})}${F('قيمة الإصلاح المستحقة على المستأجر (EGP)',`acc.${i}.repair`,{n:1})}${F('عدد أيام توقف السيارة',`acc.${i}.dtDays`,{n:1,hint:'الحد الأقصى 14 يومًا'})}${F('سعر يوم التوقف (EGP)',`acc.${i}.dtRate`,{n:1})}</div>
+ ${F('تاريخ الحادث',`acc.${i}.date`,{type:'date'})}${F('رقم محضر الحادث',`acc.${i}.report`)}${F('قيمة تحملات الحادث (EGP)',`acc.${i}.excess`,{n:1})}${F('قيمة الإصلاح المستحقة على المستأجر (EGP)',`acc.${i}.repair`,{n:1})}${F('عدد أيام توقف السيارة',`acc.${i}.dtDays`,{n:1,hint:'الحد الأقصى 14 يومًا'})}${F('سعر يوم التوقف (EGP)',`acc.${i}.dtRate`,{n:1})}${F('أيام الإيجار المدفوعة المتبقية',`acc.${i}.paid`,{n:1,hint:'لو أكتر من أيام التوقف الفرق بيرجع للمستأجر، ولو أقل الفرق بيتحسب عليه. سيبها فاضية لو مش محتاجها'})}</div>
+ <div style="margin-top:10px"><b style="font-size:14px">مصروفات إضافية للحادث (ونش، نقل…)</b>${(a.ex||[]).map((x,j)=>`<div class="fs" style="align-items:end">${F('الوصف',`acc.${i}.ex.${j}.desc`,{ph:'مصروفات نقل السيارة بالونش'})}${F('المبلغ (EGP)',`acc.${i}.ex.${j}.amount`,{n:1})}${lk?'':`<div class="f" style="flex:0 0 auto"><button class="btn sm r" data-act="accxdel" data-i="${i}" data-j="${j}">حذف</button></div>`}</div>`).join('')}${lk?'':`<div class="bar"><button class="btn sm g" data-act="accxadd" data-i="${i}">+ مصروف إضافي للحادث</button></div>`}</div>
  <div class="fs one">${F('وصف الحادث',`acc.${i}.desc`,{area:1})}${F('وصف التلفيات',`acc.${i}.damage`,{area:1})}${F('ملاحظات',`acc.${i}.notes`,{area:1})}</div><div class="calc" data-o="acc${i}"></div>
  <div class="att">${(a.files||[]).map(id=>{const f=ATT[id];if(!f)return`<div class="th doc">…</div>`;const img=/^data:image\//.test(f.data||'');return`<div class="th${img?'':' doc'}">${img?`<img src="${f.data}" alt="">`:esc(f.name)}${lk?'':`<button data-act="rmatt" data-i="${i}" data-id="${esc(id)}" aria-label="حذف المرفق">×</button>`}</div>`}).join('')}
  ${lk?'':`<label class="btn sm g">+ صور الحادث والتلفيات<input type="file" accept="image/*" multiple data-up="${i}" hidden></label><label class="btn sm g">+ تقرير الحادث / فواتير / مستندات<input type="file" accept="image/*,application/pdf" multiple data-up="${i}" hidden></label>`}</div></div>`).join('');
@@ -584,7 +604,7 @@ function refresh(full){const r=calc(S);
  {const oc=ownerCalc(S,r);o('owner',oc.rows.length?ownerTable(oc):'');const ob=document.querySelector('[data-sum="owner"]');if(ob)ob.textContent=oc.tot?'للمالك '+fmt(oc.tot):''}
  {const c=opsCalc(S.ops);o('ops',c.any?`المحصّل: <b>${fmt(c.rev)}</b> (تسليم ${fmt(c.rD)} + استلام ${fmt(c.rP)}) · المصروفات: <b>${fmt(c.exp)}</b> (تسليم ${fmt(c.eD)} + استلام ${fmt(c.eP)}) · <b style="color:${c.net<0?'var(--red)':'var(--grn)'}">${c.net<0?'خسارة':'ربح'} الريكوست: ${fmt(Math.abs(c.net))} EGP</b>`:'');const bb=document.querySelector('[data-sum="ops"]');if(bb)bb.textContent=c.any?(c.net<0?'خسارة ':'ربح ')+fmt(Math.abs(c.net)):''}
  o('down',r.x.down.d?`${fmtN(r.x.down.d)} يوم × ${fmt(P(S.down.rate))} = <b>${fmt(r.x.down.a)} EGP</b>`:'');
- S.acc.forEach((a,i)=>{const d=r.x.acc[i]||{};o('acc'+i,d.d?`تكلفة التوقف: ${fmtN(d.d)} يوم × ${fmt(P(a.dtRate))} = <b>${fmt(d.a)} EGP</b>`:'')});
+ S.acc.forEach((a,i)=>{const d=r.x.acc[i]||{};o('acc'+i,!d.d?'':d.paid!=null?(d.cr>0?`أيام التوقف المحتسبة ${fmtN(d.d)} وأيام الإيجار المدفوعة ${fmtN(d.paid)} — <b style="color:var(--grn)">رصيد للمستأجر ${fmt(d.cr)} EGP</b> (${fmtN(d.paid-d.d)} يوم × ${fmt(P(a.dtRate))})`:d.a>0?`أيام الإيجار المدفوعة ${fmtN(d.paid)} أقل من أيام التوقف ${fmtN(d.d)} — <b>على المستأجر ${fmt(d.a)} EGP</b> (${fmtN(d.d-d.paid)} يوم × ${fmt(P(a.dtRate))})`:'أيام الإيجار المدفوعة تغطي أيام التوقف بالظبط — مفيش فرق'):`تكلفة التوقف: ${fmtN(d.d)} يوم × ${fmt(P(a.dtRate))} = <b>${fmt(d.a)} EGP</b>`)});
  if(!full&&step===4){clearTimeout(pvT);pvT=setTimeout(drawPreview,200)}
  if(step===4&&!waEdited){const w=$('#wa');if(w)w.value=waText(S,S.lang,S.waSum)}
  updWaLink();
@@ -1103,6 +1123,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='dvk'){DV.k=b.dataset.k;renderSettings();return}
  if(a==='dvedit'){dirEditDlg(b.dataset.id);return}
  if(a==='dvdel'){const d=(Store.dir||[]).find(x=>x.id===b.dataset.id);if(!d)return;if(!await confirmDlg('حذف «'+dirLabel(d)+'» من قاعدة البيانات؟ التسويات القديمة مش هتتأثر.','حذف'))return;try{await Store.delDir(d.id);closeModal();toast('اتحذف');renderSettings()}catch(e){toast(e&&e.code==='permission-denied'?'لا توجد صلاحية':'تعذر الحذف')}return}
+ if(a==='accxadd'){const A=S.acc[+b.dataset.i];if(!A)return;A.ex=A.ex||[];A.ex.push({desc:'',amount:''});dirty=true;render();return}
+ if(a==='accxdel'){const A=S.acc[+b.dataset.i];if(!A||!A.ex)return;A.ex.splice(+b.dataset.j,1);dirty=true;render();return}
  if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;{const o=normO(b.dataset.o),cd=(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter),tk=(Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter);const rn=(cd&&cd.renter)||(tk&&tk.renter)||'';if(rn){S.info.renter=rn;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(rn)&&d.phone);if(r)S.info.phone=r.phone}}dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
  if(a==='tknew'){TK=tkBlank();drawTkForm();const o=$('#tko');if(o){o.scrollIntoView({behavior:'smooth',block:'center'});o.focus()}return}
  if(a==='tkcancel'){TK=tkBlank();drawTkForm();return}

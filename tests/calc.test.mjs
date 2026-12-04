@@ -102,3 +102,27 @@ test('firestore.rules matches the RULES template inside the app', () => {
   const file = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
   assert.equal(file, fromApp);
 });
+
+test('accident: remaining paid days beyond the chargeable downtime are credited to the renter (booking 4306)', () => {
+  const r = L.calc(mk(s => { s.info.deposit = '15000'; s.acc = [acc({ excess: '29780', dtDays: '14', dtRate: '1780', paid: '18', ex: [{ desc: 'مصروفات نقل السيارة بالونش', amount: '2300' }] })]; }));
+  assert.equal(r.by.down || 0, 0);
+  assert.equal(r.credTot, EGP(7120));
+  assert.equal(r.bal, EGP(22120));
+  assert.equal(r.gross, EGP(32080));
+  assert.equal(r.net, EGP(-9960)); assert.equal(r.state, 'pay');
+});
+
+test('accident: remaining paid days short of the downtime charge the missing days', () => {
+  const r = L.calc(mk(s => { s.acc = [acc({ dtDays: '14', dtRate: '1000', paid: '10' })]; }));
+  assert.equal(r.by.down, EGP(4000)); assert.equal(r.credTot, 0);
+});
+
+test('accident: without remaining paid days the downtime is charged as before', () => {
+  const r = L.calc(mk(s => { s.acc = [acc({ dtDays: '20', dtRate: '1000' })]; }));
+  assert.equal(r.by.down, EGP(14000));
+});
+
+test('accident statement uses the three-part letter layout', () => {
+  const h = L.reportHTML(mk(s => { s.info.deposit = '15000'; s.acc = [acc({ excess: '29780', dtDays: '14', dtRate: '1780', paid: '18', ex: [{ desc: 'ونش', amount: '2300' }] })]; }), 'ar');
+  for (const t of ['أولًا: المبالغ المسددة والمحتسبة', 'ثانيًا: مصروفات الحادث', 'ثالثًا: صافي التسوية المالية', '9,960', '22,120', '32,080']) assert.ok(h.includes(t), t);
+});
