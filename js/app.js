@@ -283,6 +283,19 @@ async function fbInit(st){
  if(!ROLE[role]){fbScreen(`<h2>الحساب غير مفعّل</h2><p>الحساب <b dir="ltr">${esc(email)}</b> لم تُحدَّد له صلاحية بعد. اطلب من المسؤول إضافته من «الإعدادات ← المستخدمون والصلاحيات».</p><div class="bar"><button class="btn g" data-act="logout">خروج</button></div>`);await new Promise(()=>{})}
  document.querySelector('.nav').style.display='';$('#nOut').style.display='';document.body.style.background='';document.querySelector('header.top').style.display='';
  st.role=role;st.uid=email;st.mode='firebase';st.canApprove=role==='admin'||role==='reviewer';st.db=FB.db}
+// Instant alerts while the app is open: settlement sent for review (reviewers), returned or approved (the accountant who sent it).
+// The hourly server job sends the same alert as a push with the same tag, so the phone replaces it instead of showing it twice.
+let STL_SEEN=null;
+const stlEv=s=>{const L=(s.log||[]).filter(l=>['submitted','returned','approved'].includes(l.a));return L.length?L[L.length-1]:null};
+const stlSender=s=>{const L=(s.log||[]).filter(l=>l.a==='submitted'||l.a==='created');return L.length?L[L.length-1].by:''};
+function stlAlerts(list){const me=Store.uid;if(!me||Store.role==='courier')return;const first=!STL_SEEN;STL_SEEN=STL_SEEN||{};
+ for(const s of list){const e=stlEv(s);if(!e)continue;const k=s.id+'|'+e.a+'|'+e.at;if(STL_SEEN[s.id]===k)continue;STL_SEEN[s.id]=k;if(first||e.by===me||Date.now()-e.at>36e5)continue;
+  const I=s.info||{},o=I.order||'',who=((FB.roles||{}).names||{})[e.by]||String(e.by||'').split('@')[0];let msg=null;
+  if(e.a==='submitted'&&s.status==='review'&&Store.canApprove)msg={title:'📝 تسوية جديدة للمراجعة',body:`حجز ${o}${I.renter?' — '+I.renter:''}\nمن ${who}`};
+  else if(e.a==='returned'&&s.status==='returned'&&stlSender(s)===me)msg={title:'↩️ تسوية رجعتلك للتعديل',body:`حجز ${o}: ${e.note||s.reviewNote||'افتحها وشوف المطلوب'}`};
+  else if(e.a==='approved'&&stlSender(s)===me)msg={title:'✅ التسوية اتعتمدت',body:`حجز ${o}${I.renter?' — '+I.renter:''}`};
+  if(!msg)continue;toast(msg.title+' — حجز '+o);
+  try{if('Notification' in window&&Notification.permission==='granted'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification(msg.title,{body:msg.body,icon:'assets/icon-192.png',badge:'assets/icon-192.png',dir:'rtl',lang:'ar',tag:`stl-${s.id}-${e.a}-${e.at}`,data:{url:'./'}})).catch(()=>{})}catch(x){}}}
 function regBadge(){const b=$('#nReg');if(!b)return;const n=Store.list.filter(x=>Store.canApprove?x.status==='review':x.status==='returned').length;b.textContent='سجل التسويات'+(n?` (${n} ${Store.canApprove?'بانتظار المراجعة':'مرتجعة'})`:'');const pn=Store.role!=='courier'&&Store.cexp&&Store.cexp.length?cxPending().length:0;if(pn)b.textContent+=` · ${pn} جديد من المناديب`}
 const RULES=adm=>`rules_version = '2';
 service cloud.firestore {
@@ -371,7 +384,7 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:
     try{db.collection('cexp').onSnapshot(sn=>{this.cexp=sn.docs.map(d=>d.data());this.cxErr=null;cxRefresh()},cxe);db.collection('custody').onSnapshot(sn=>{this.cust=sn.docs.map(d=>d.data());cxRefresh()},cxe)}catch(e){}
     try{db.collection('tasks').onSnapshot(sn=>{this.tasks=sn.docs.map(d=>d.data());this.tkErr=null;if(view==='sched')drawSched()},err=>{this.tkErr=(err&&err.code)||'err';if(view==='sched')drawSched()})}catch(e){}
     db.collection('ops').onSnapshot(sn=>{this.opsList=sn.docs.map(d=>d.data());if(view==='ops')drawOps();if(view==='owners')drawOwners();if(view==='reports')drawReport()},err=>{this.opsErr=(err&&err.code)||'err'});
-    db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
+    db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());stlAlerts(this.list);clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
      if(this.ready&&view==='editor'&&S.id&&!dirty){const n=this.list.find(x=>x.id===S.id);if(n&&(n.updated||0)>(S.updated||0)){const keep=S.ops;S=merge(blank(),clone(n));S.ops=keep;render();toast('تم تحديث التسوية — الحالة: '+(ST[S.status]||ST.draft)[0])}}},err=>{clearTimeout(t);toast('تعذر تحميل السجل: '+(err&&err.code||''));res()})})}
   else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];this.dir=lsGet('innvii_dir')||[];this.dirLoaded=true;const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
   this.ready=true},

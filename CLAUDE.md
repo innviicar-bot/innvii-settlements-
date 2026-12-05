@@ -36,6 +36,7 @@ admin (everything + users/settings) · reviewer (approves, can edit after approv
 - Settlements are identified by booking (request) number; the STL-… id is internal only.
 - Courier entries link to settlements by booking number (normalised: spaces and # ignored, upper case). A courier entry for a booking with no settlement shows the accountant a "new requests from couriers" list.
 - Delivery schedule: staff assign each delivery/pickup (booking, type, Cairo date-time, place, courier). A request has a delivery leg and a pickup leg (same courier by default, can differ), plus renter name. The courier gets a push when assigned and 24 h before each leg; the courier is optional at creation (staff are alerted 24 h before a slot that still has no courier); staff get an alert if 3 h after the slot there is no odometer reading. iPhone push works only after Add to Home Screen (iOS 16.4+).
+- Settlement alerts: sent for review → reviewers + admin; returned for changes or approved → the accountant who sent it. Shown instantly in the app while it is open (toast + system notification) and pushed by the hourly job (same tag, so no duplicate); `config/ntstl` remembers what was pushed.
 - Renter message/statement: Arabic, English or both; only non-zero items; transfer receipt attached once the remaining deposit is transferred; ask for a rating.
 
 ## Working rules

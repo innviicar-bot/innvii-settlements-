@@ -4,6 +4,7 @@
 //  - to staff when a courier completes a request; to the courier when staff return it for changes
 //  - to staff, if a request has no courier 24 hours before its slot
 //  - to staff, if 3 hours after the slot the courier has not logged the odometer reading
+//  - settlements: to reviewers when one is sent for review; to the accountant who sent it when it is returned or approved
 // Usage: FIREBASE_SERVICE_ACCOUNT='<json>' node scripts/notify.mjs [--dry]
 import admin from 'firebase-admin';
 import webpush from 'web-push';
@@ -114,5 +115,29 @@ for (const doc of cexpSnap.docs) {
     nt.ret = now;
   }
   if (JSON.stringify(nt) !== before && !DRY) await doc.ref.update({ nt });
+}
+// ---- settlement workflow: sent for review → reviewers; returned / approved → the accountant who sent it ----
+{
+  const stlSnap = await db.collection('settlements').get();
+  const ntRef = db.doc('config/ntstl'), ntDoc = await ntRef.get(), firstRun = !ntDoc.exists;
+  const seen = { ...((ntDoc.exists && ntDoc.data().seen) || {}) }, before = JSON.stringify(seen);
+  const reviewers = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'reviewer').map(([e]) => e)].filter(Boolean);
+  const nm = e => names[e] || String(e || '').split('@')[0];
+  for (const doc of stlSnap.docs) {
+    const s = doc.data(), log = (s.log || []).filter(l => ['submitted', 'returned', 'approved'].includes(l.a)), ev = log[log.length - 1];
+    if (!ev) continue;
+    const key = `${ev.a}|${ev.at}`; if (seen[doc.id] === key) continue; seen[doc.id] = key;
+    if (firstRun || now - ev.at > 48 * H) continue; // do not replay old history
+    const I = s.info || {}, o = I.order || '', who = nm(ev.by), tag = `stl-${s.id || doc.id}-${ev.a}-${ev.at}`;
+    const sender = ((s.log || []).filter(l => l.a === 'submitted' || l.a === 'created').pop() || {}).by;
+    if (ev.a === 'submitted' && s.status === 'review') {
+      for (const e of reviewers) if (e !== ev.by) await push(e, { title: '📝 تسوية جديدة للمراجعة', body: `حجز ${o}${I.renter ? ' — ' + I.renter : ''}\nمن ${who}`, tag });
+    } else if (ev.a === 'returned' && s.status === 'returned' && sender && sender !== ev.by) {
+      await push(sender, { title: '↩️ تسوية رجعتلك للتعديل', body: `حجز ${o}: ${ev.note || s.reviewNote || 'افتحها وشوف المطلوب'}`, tag });
+    } else if (ev.a === 'approved' && sender && sender !== ev.by) {
+      await push(sender, { title: '✅ التسوية اتعتمدت', body: `حجز ${o}${I.renter ? ' — ' + I.renter : ''} — اعتمدها ${who}`, tag });
+    }
+  }
+  if (!DRY && (firstRun || JSON.stringify(seen) !== before)) await ntRef.set({ seen, updated: now });
 }
 console.log(JSON.stringify({ tasks: tasksSnap.size, devices: pushSnap.size, sent, failed }));
