@@ -19,6 +19,12 @@ service cloud.firestore {
     match /config/push { allow read: if anyMember(); allow write: if false; }
     match /config/targets { allow read: if anyMember(); allow write: if reviewer(); }
     match /pay/{id} { allow read, write: if reviewer(); }
+    match /acc/{id} {
+      allow read: if staff();
+      allow create: if reviewer() || (staff() && request.resource.data.get('st', 'open') in ['open', 'review']);
+      allow update: if reviewer() || (staff() && resource.data.get('st', 'open') == 'open' && request.resource.data.get('st', 'open') in ['open', 'review']);
+      allow delete: if reviewer();
+    }
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();

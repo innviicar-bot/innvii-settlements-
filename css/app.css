@@ -287,3 +287,11 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .cel{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;overflow:hidden}.cel-b{background:#fff;border-radius:20px;padding:24px 22px;text-align:center;max-width:320px;width:86%;animation:celPop .5s cubic-bezier(.2,1.4,.4,1)}.cel-b h2{margin:6px 0}.cel-e{font-size:56px;animation:clap .45s ease-in-out infinite alternate}.cel-c i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 2.8s linear infinite}
 @keyframes clap{from{transform:scale(1) rotate(-6deg)}to{transform:scale(1.18) rotate(6deg)}}@keyframes celPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes fall{to{transform:translateY(105vh) rotate(540deg)}}
 .pay-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}.pay-h b{font-size:1.1em}.pay-t{width:100%;min-width:0}.pay-t td{padding:6px 4px}.pay-t tr.tot td{border-top:2px solid #111;font-size:1.05em}.pay-d .fs{margin-top:8px}
+/* accounts «الحسابات» */
+.akps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+.akp{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.akp span{font-size:13px;color:var(--mut)}.akp b{font-size:20px;text-align:right;font-variant-numeric:tabular-nums}
+.akp.g b{color:var(--grn)}.akp.r b{color:var(--red)}.akp.b{background:#111;border-color:#111}.akp.b span{color:#bbb}.akp.b b{color:var(--y)}
+.atab input,.atab select{width:100%;min-width:0}
+.atab tr.abad td{background:#fde8e8}.atab tr.awarn td{background:#fff6dc}
+@media (max-width:760px){.atab tr.abad{background:#fde8e8!important;border-color:#f3b4b4}.atab tr.awarn{background:#fff6dc!important}.atab tr.abad td,.atab tr.awarn td{background:transparent}}
