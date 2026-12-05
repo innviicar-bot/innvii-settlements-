@@ -134,3 +134,9 @@ test('mileage needs the number of rental days', () => {
   const r2 = L.calc(mk(s => { s.km.out = '1000'; s.km.in = '1500'; s.km.rate = '1000'; s.km.days = '2'; }));
   assert.equal(r2.by.km, EGP(1000)); // 500 km − 300 allowed = 200 km × 5 EGP
 });
+
+test('transfer method shows in the renter statement in the chosen language', () => {
+  const s = mk(x => { x.info.deposit = '5000'; x.status = 'refunded'; x.transfer = { date: '2026-12-05', method: 'تحويل بنكي' }; });
+  assert.ok(L.reportHTML(s, 'en').includes('Bank transfer'));
+  assert.ok(L.reportHTML(s, 'ar').includes('تحويل بنكي'));
+});
