@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('/*CALC-START*/'), src.indexOf('/*CALC-END*/'));
 const L = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther',
-  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo, tipShares};')(
+  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo, tipShares, tgtCount, tgtState};')(
   () => [], x => 0, { owner: {} }, o => o && o.order, () => 0, () => []);
 
 const mk = f => { const s = L.blank(); s.info.order = 'T-1'; s.info.renter = 'اختبار'; s.info.deposit = '20000'; f(s); return s; };
@@ -169,4 +169,14 @@ test('owner dues: courier transport for delivery and pickup is deducted', () => 
   const o = M.ownerCalc(s, M.calc(s), { comm: '20', owner: 'مالك' });
   assert.equal(o.cx, EGP(200)); assert.equal(o.tot, -EGP(200));
   assert.ok(o.rows.some(r => r.ar.includes('مواصلات تسليم')) && o.rows.some(r => r.ar.includes('مواصلات استلام')));
+});
+
+test('courier target: completed requests in the start month, half for a transfer to complete', () => {
+  const docs = [
+    { status: 'done', date: '2026-12-03' }, { status: 'done', date: '2026-12-20', share: 0.5 },
+    { status: 'open', date: '2026-12-05' }, { status: 'returned', date: '2026-12-06' }, { status: 'done', date: '2026-11-30' }];
+  assert.equal(L.tgtCount(docs, '2026-12'), 1.5);
+  assert.deepEqual(L.tgtState(1.5, 30), { target: 30, left: 28.5, hit: false, pct: 5 });
+  assert.equal(L.tgtState(30, 30).hit, true);
+  assert.equal(L.tgtState(5, '').target, 0);
 });

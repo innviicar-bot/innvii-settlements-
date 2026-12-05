@@ -259,6 +259,9 @@ function parseJob(items,W){const it=(items||[]).map(o=>({s:String(o.s||'').norma
 const jobOrderNo=name=>((String(name||'').match(/\d{3,7}/g))||[]).pop()||'';
 // Courier tip shares: a request transferred to complete it is split in half (delivery, pickup); otherwise one share.
 const tipShares=(amt,part)=>{amt=RND(amt);if(!part)return[amt];const h=RND(amt/2);return[h,amt-h]};
+// Monthly courier target: a completed request counts in the month it starts (its date); a request transferred to complete counts half for each courier.
+const tgtCount=(docs,month)=>(docs||[]).filter(d=>d&&d.status==='done'&&String(d.date||'').slice(0,7)===month).reduce((t,d)=>t+(d.share===0.5?0.5:1),0);
+const tgtState=(n,target)=>{target=Math.max(0,Math.round(Number(target)||0));if(!target)return{target:0,left:0,hit:false,pct:0};const left=Math.max(0,target-n);return{target,left,hit:n>=target,pct:Math.min(100,Math.round(n/target*100))}};
 /*CALC-END*/
 
 /* ================= App ================= */
@@ -343,6 +346,7 @@ service cloud.firestore {
     match /attachments/{id} { allow read, write: if staff(); }
     match /ops/{id} { allow read, write: if staff(); }
     match /config/push { allow read: if anyMember(); allow write: if false; }
+    match /config/targets { allow read: if anyMember(); allow write: if reviewer(); }
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();
@@ -396,6 +400,7 @@ function fbCard(part){if(window.claude)return'';const c=fbCfg();if(!c&&part==='u
  <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div></div>`}
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('innvii_settlements',1);r.onupgradeneeded=()=>r.result.createObjectStore('att');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
  async op(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('att',mode);const q=fn(t.objectStore('att'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
+let TGT={};
 const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:[],opsList:[],cexp:[],cust:[],ready:false,
  async init(){
   let db=null;
@@ -404,6 +409,7 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:
   if(user){try{this.uid=await user.id()}catch(e){}try{const ce=await user.canEdit();this.canApprove=ce!==false}catch(e){}}}
   if(db){this.db=db;if(this.mode!=='firebase')this.mode='cloud';
    try{const st=await db.doc('config/settings').get();if(st.exists)SET=Object.assign(SET,st.data())}catch(e){}
+   try{db.doc('config/targets').onSnapshot(d=>{TGT=(d.exists&&d.data().months)||{};if(Store.role==='courier')cxRefresh();else if(view==='custody')drawCust()},()=>{})}catch(e){}
    await new Promise(res=>{const t=setTimeout(()=>{toast('تعذر الوصول إلى البيانات المحفوظة حتى الآن — قد تكون غير محدثة');res()},10000);
     const cxe=err=>{this.cxErr=(err&&err.code)||'err';cxRefresh()};
     try{db.collection('dir').onSnapshot(sn=>{this.dir=sn.docs.map(d=>d.data());this.dirLoaded=true;this.dirErr=null;if(view==='settings')drawDir()},err=>{this.dirErr=(err&&err.code)||'err';if(view==='settings')drawDir()})}catch(e){}
@@ -413,7 +419,7 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:
     db.collection('ops').onSnapshot(sn=>{this.opsList=sn.docs.map(d=>d.data());if(view==='ops')drawOps();if(view==='owners')drawOwners();if(view==='reports')drawReport()},err=>{this.opsErr=(err&&err.code)||'err'});
     db.collection('settlements').onSnapshot(snap=>{this.list=snap.docs.map(d=>d.data());stlAlerts(this.list);clearTimeout(t);res();if(view==='register')renderRegTable();if(view==='owners')drawOwners();regBadge();
      if(this.ready&&view==='editor'&&S.id&&!dirty){const n=this.list.find(x=>x.id===S.id);if(n&&(n.updated||0)>(S.updated||0)){const keep=S.ops;S=merge(blank(),clone(n));S.ops=keep;render();toast('تم تحديث التسوية — الحالة: '+(ST[S.status]||ST.draft)[0])}}},err=>{clearTimeout(t);toast('تعذر تحميل السجل: '+(err&&err.code||''));res()})})}
-  else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];this.dir=lsGet('innvii_dir')||[];this.dirLoaded=true;const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
+  else{this.list=lsGet('innvii_stl')||[];this.tasks=lsGet('innvii_tasks')||[];this.opsList=lsGet('innvii_ops')||[];this.cexp=lsGet('innvii_cexp')||[];this.cust=lsGet('innvii_cust')||[];this.dir=lsGet('innvii_dir')||[];TGT=lsGet('innvii_tgt')||{};this.dirLoaded=true;const st=lsGet('innvii_set');if(st)SET=Object.assign(SET,st)}
   this.ready=true},
  async put(s){const o=clone(s);delete o.ops;if(!P((o.tip||{}).amount))delete o.tip;if(o.info){if(!String(o.info.owner||'').trim())delete o.info.owner;if(!String(o.info.comm??'').trim())delete o.info.comm}if(this.db){await this.db.doc('settlements/'+o.id).set(o)}const l=this.list.filter(x=>x.id!==o.id);l.push(o);this.list=l;if(!this.db&&!lsSet('innvii_stl',l))throw{code:'quota'}},
  async del(id){const s=this.list.find(x=>x.id===id);if(this.db)await this.db.doc('settlements/'+id).delete();this.list=this.list.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_stl',this.list);
@@ -433,6 +439,7 @@ const Store={mode:'local',db:null,uid:null,canApprove:true,tasks:[],dir:[],list:
  async delCimg(id){try{if(this.db)await this.db.doc('cimg/'+id).delete();else lsDel('innvii_cimg_'+id)}catch(e){}},
  async putTask(o){o=clone(o);if(this.db)await this.db.doc('tasks/'+o.id).set(o);this.tasks=this.tasks.filter(x=>x.id!==o.id).concat(o);if(!this.db)lsSet('innvii_tasks',this.tasks)},
  async delTask(id){if(this.db)await this.db.doc('tasks/'+id).delete();this.tasks=this.tasks.filter(x=>x.id!==id);if(!this.db)lsSet('innvii_tasks',this.tasks)},
+ async putTgt(){if(this.db)await this.db.doc('config/targets').set({months:clone(TGT),updated:Date.now()});else lsSet('innvii_tgt',TGT)},
  async putSet(){if(this.db)await this.db.doc('config/settings').set(clone(SET));else lsSet('innvii_set',SET)}
 };
 
@@ -1001,6 +1008,26 @@ function jobFill(t,order){const J=jobOf(order);if(!J)return 0;let n=0;const put=
  put(t.info,'renter',J.renter);put(t.info,'phone',J.renterPhone);if(J.car){const w=String(J.car).trim().split(/\s+/);put(t.info,'make',w[0]);put(t.info,'model',w.slice(1).join(' '))}put(t.info,'plate',J.plate);
  put(t.info,'start',J.dAt);put(t.info,'end',J.pAt);t.ops=t.ops||{};put(t.ops,'owner',J.owner);put(t.ops,'ownerPhone',J.ownerPhone);
  if(J.owner&&!String(t.ops.comm??'').trim()){const o=(Store.dir||[]).find(d=>d.kind==='owner'&&AN(d.name)===AN(J.owner)&&String(d.comm||'').trim());if(o){t.ops.comm=o.comm;n++}}return n}
+// ---- monthly target ----
+const monthName=m=>{const d=pd(m+'-01');return d?d.toLocaleDateString('ar-EG',{month:'long',year:'numeric'}):m};
+const tgtOf=m=>TGT[m]||{};
+const tgtN=n=>Number.isInteger(n)?String(n):String(n).replace('.5','½').replace(/^0½$/,'½');
+function tgtCard(){const m=curMonth(),T=tgtOf(m),n=tgtCount((Store.cexp||[]).filter(d=>d.by===Store.uid),m),st=tgtState(n,T.n),rw=RND(P(T.reward));
+ if(!st.target)return`<div class="card tgt"><div class="tgt-h">🏁 ${esc(monthName(m))}</div><div>سلّمت <b>${tgtN(n)}</b> ريكوست الشهر ده.</div></div>`;
+ const msg=st.hit?`🎉 <b>برافو! حققت التارجت</b>${rw?` وتستحق مكافأة <b dir="ltr">${fmt(rw)} EGP</b>`:''}`:st.left<=Math.max(1,Math.ceil(st.target*0.2))?`🔥 قربت جدًا! فاضلك <b>${tgtN(st.left)}</b> ريكوست وتاخد المكافأة${rw?` <b dir="ltr">${fmt(rw)} EGP</b>`:''}`:`💪 فاضلك <b>${tgtN(st.left)}</b> ريكوست علشان تحقق التارجت${rw?` وتاخد مكافأة <b dir="ltr">${fmt(rw)} EGP</b>`:''}`;
+ return`<div class="card tgt${st.hit?' hit':''}"><div class="tgt-h">🏁 تارجت ${esc(monthName(m))}</div><div class="tgt-n"><b>${tgtN(n)}</b> / ${st.target} ريكوست</div><div class="tgt-bar"><i style="width:${st.pct}%"></i></div><div class="tgt-m">${msg}</div></div>`}
+function tgtCelebrate(){const m=curMonth(),T=tgtOf(m),n=tgtCount((Store.cexp||[]).filter(d=>d.by===Store.uid),m),st=tgtState(n,T.n);if(!st.hit)return;const k='innvii_cel_'+Store.uid+'_'+m;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch(e){return}
+ const rw=RND(P(T.reward)),o=document.createElement('div');o.className='cel';o.innerHTML=`<div class="cel-c">${Array.from({length:40},(_,i)=>`<i style="left:${Math.random()*100}%;animation-delay:${(Math.random()*1.2).toFixed(2)}s;background:${['#FFC800','#111','#2e9e5b','#e2483d','#3b82f6'][i%5]}"></i>`).join('')}</div><div class="cel-b"><div class="cel-e">👏👏👏</div><h2>مبروك يا ${esc(cxName(Store.uid))}!</h2><p>حققت تارجت ${esc(monthName(m))}${rw?`<br>وتستحق مكافأة <b dir="ltr">${fmt(rw)} EGP</b>`:''}</p><button class="btn y" type="button">شكرًا 🎉</button></div>`;
+ document.body.appendChild(o);const close=()=>o.remove();o.querySelector('button').onclick=close;setTimeout(close,9000);try{navigator.vibrate&&navigator.vibrate([120,80,120,80,200])}catch(e){}}
+// Staff: monthly target per courier (the reviewer sets one target and reward for all couriers).
+let TGM='';
+function tgtStaff(){const m=TGM||curMonth(),T=tgtOf(m),cs=couriers(),ed=Store.canApprove;
+ const rows=cs.map(em=>{const n=tgtCount((Store.cexp||[]).filter(d=>d.by===em),m),st=tgtState(n,T.n);return{em,n,st}}).sort((a,b)=>b.n-a.n),rw=RND(P(T.reward));
+ return`<div class="card"><h2 style="margin-top:0">🏁 تارجت المناديب</h2><div class="fs"><div class="f"><label for="tgm">الشهر</label><input id="tgm" type="month" value="${esc(m)}"></div>
+ <div class="f"><label for="tgn">التارجت (عدد الريكوستات)</label><input id="tgn" type="number" inputmode="numeric" min="0" value="${esc(T.n||'')}"${ed?'':' disabled'}></div>
+ <div class="f"><label for="tgr">المكافأة (EGP)</label><input id="tgr" type="number" inputmode="numeric" min="0" value="${esc(T.reward||'')}"${ed?'':' disabled'}></div></div>
+ ${ed?'<div class="bar"><button class="btn y" data-act="tgsave">حفظ التارجت</button></div>':'<p class="hint">التارجت والمكافأة بيحددهم المراجع.</p>'}
+ ${rows.length?`<div class="scroll"><table class="t stack"><thead><tr><th>المندوب</th><th>سلّم</th><th>التارجت</th><th>الحالة</th></tr></thead><tbody>${rows.map(r=>`<tr><td data-l="المندوب"><b>${esc(cxName(r.em))}</b></td><td data-l="سلّم">${tgtN(r.n)}</td><td data-l="التارجت">${r.st.target||'—'}</td><td data-l="الحالة">${!r.st.target?'<span class="hint">لم يُحدد تارجت</span>':r.st.hit?`<span class="chip paid">✅ حقق التارجت</span>${rw?` <b>يستحق مكافأة ${fmt(rw)} EGP</b>`:' <b>يستحق مكافأة</b>'}`:`<span class="chip review">فاضله ${tgtN(r.st.left)}</span>`}</td></tr>`).join('')}</tbody></table></div><p class="hint">الريكوست بيتحسب لما المندوب يضغط «اكتملت المهمة بنجاح»، في شهر تاريخ بداية الريكوست. المحول لإكماله بيتحسب نص ريكوست لكل مندوب.</p>`:''}</div>`}
 // The courier's custody page: balance and history of custody and request expenses.
 function renderMyCust(){const em=Store.uid,b=cxBal(em);
  const docs=b.docs.slice().sort((p,q)=>(q.at||0)-(p.at||0));
@@ -1013,7 +1040,7 @@ function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
  const docs=b.docs.slice().sort((p,q)=>(q.at||0)-(p.at||0));
  const mv=[...b.c.map(x=>({t:'c',x})),...docs.map(x=>({t:'d',x}))].sort((p,q)=>String(q.x.date).localeCompare(String(p.x.date))||(q.x.at||0)-(p.x.at||0)).slice(0,80);
  $('#view').innerHTML=`<div class="hl"><h1>أهلاً بيك يا <span style="background:var(--y);color:#111;padding:2px 14px;border-radius:10px;white-space:nowrap">${esc(cxName(em))}</span> 👋<small style="font-size:14px;margin-top:6px">الوظيفة: ${ROLE.courier}</small></h1></div>
- ${courierTasks()}
+ ${tgtCard()}${courierTasks()}
  <div class="card"><h2>${CX.edit?'ريكوست حجز '+esc(CX.order):'تسجيل تسليم أو استلام'}</h2>${(()=>{const d=CX.edit&&(Store.cexp||[]).find(z=>z.id===CX.edit);if(!d)return'';return cxSt(d)==='returned'?`<div class="msg e"><b>رجّعه المحاسب للتعديل:</b> ${esc(d.retNote||'—')}<br>عدّل المطلوب واضغط «حفظ التعديلات» — هيتقفل ويرجع للحسابات على طول.</div>`:'<div class="msg o">الريكوست ده محفوظ ولسه مفتوح. كمّل المرحلة التانية، ولما تخلص اضغط «اكتملت المهمة بنجاح».</div>'})()}
  <div class="fs"><div class="f"><label for="cxo">رقم الحجز <span class="req">*</span></label><input id="cxo" data-cx="order" dir="ltr" value="${esc(CX.order)}"></div><div class="f"><label for="cxr">اسم المستأجر</label><input id="cxr" data-cx="renter" autocomplete="off" value="${esc(CX.renter||'')}" placeholder="اكتب أول حرف واختار"></div><div class="f"><label for="cxd">تاريخ بداية الريكوست</label><input id="cxd" type="date" data-cx="date" value="${esc(CX.date)}"></div></div>
  <h3 style="margin:18px 0 4px">قراءات عداد الكيلومتر</h3><p class="hint">في كل مرحلة بتعملها: اكتب قراءة العداد وارفع صورة واضحة للعداد. سيب المراحل اللي ماعملتهاش فاضية.</p>
@@ -1032,7 +1059,7 @@ ${cxRepUI()}
  <div class="calc" id="cxTot" style="margin-top:12px"></div>
  ${(()=>{const d=CX.edit&&(Store.cexp||[]).find(z=>z.id===CX.edit);if(d&&cxSt(d)==='returned')return`<div class="bar"><button class="btn y" data-act="cxsave">حفظ التعديلات وإرسالها للحسابات</button><button class="btn g" data-act="cxcancel">رجوع</button></div>`;return`<div class="bar"><button class="btn g" data-act="cxsave">💾 حفظ (الريكوست يفضل مفتوح)</button><button class="btn y" data-act="cxsave" data-done="1">✅ اكتملت المهمة بنجاح</button>${CX.edit?'<button class="btn g" data-act="cxcancel">ريكوست تاني</button>':''}</div>`})()}
  <p class="hint">احفظ بعد المرحلة الأولى (الاستلام من المالك والتسليم للمستأجر)، والريكوست هيفضل مفتوح. بعد المرحلة التانية اضغط «اكتملت المهمة بنجاح»، فيتقفل ويروح للحسابات، ومش هتقدر تعدّله إلا لو المحاسب رجّعهولك.</p></div>
-`;cxTot();cxSub()}
+`;cxTot();cxSub();tgtCelebrate()}
 function cxRowHTML(k,l,inp){const o=S.info.order,c=t=>{const v=cxCell(o,k,t);return v?`<div style="text-align:end;font-weight:700;padding:0 10px" dir="ltr">${fmt(v)}</div><div class="hint" style="text-align:end;padding:0 10px">من المندوب</div>`:inp(`ops.rows.${k}.${t}`)};return`<tr><td>${esc(l)}</td><td>${c('d')}</td><td>${c('p')}</td><td></td></tr>`}
 function cxEditorList(){const l=cxFor(S.info.order);if(!l.length)return'';const docs=[...new Set(l.map(e=>e.doc))].map(id=>(Store.cexp||[]).find(d=>d.id===id)).filter(Boolean);const oth=l.filter(e=>e.side==='renter'&&e.cat==='other'),own=l.filter(e=>e.side==='owner');
  return`<div class="msg o" style="margin-top:12px">سجّل المندوب ${[...new Set(docs.map(d=>esc(d.name||cxName(d.by))))].join('، ')} مصروفات لهذا الحجز — ظاهرة في الجدول بعلامة «من المندوب» ومخصومة من عهدته. كمّل الخانات الفاضية والمبلغ المحصّل والإكرامية. ${docs.map(d=>`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc(d.name||cxName(d.by))}</b> ${cxStChip(d)}<button class="btn sm g" data-act="cxfix" data-id="${esc(d.id)}">تعديل${d.editedBy?' (معدّل)':''}</button>${cxSt(d)==='done'?`<button class="btn sm r" data-act="cxret" data-id="${esc(d.id)}">رجّعه للمندوب للتعديل</button>`:''}</div>`).join('')}${docs.some(d=>(d.imgs||[]).length||d.img)?` ${docs.filter(d=>(d.imgs||[]).length||d.img).map(d=>`<button class="btn sm g" data-act="cximg" data-id="${esc(d.id)}">إيصالات ${esc(d.name||cxName(d.by))}</button>`).join(' ')}`:''}${docs.some(d=>String(d.notes||'').trim())?`<div style="margin-top:6px">ملاحظات المندوب: ${docs.map(d=>esc(d.notes||'')).filter(Boolean).join(' / ')}</div>`:''}</div>
@@ -1041,10 +1068,10 @@ function cxEditorList(){const l=cxFor(S.info.order);if(!l.length)return'';const 
 function cuSub(){const L=Store.cxErr==='permission-denied'?[]:couriers();if(CU.sel&&!L.includes(CU.sel))CU.sel='';
  {const sn=$('#subNav');if(sn){sn.innerHTML=L.length?[['','الكل'],...L.map(em=>[em,cxName(em)])].map(([em,l])=>`<button class="${CU.sel===em?'on':''}" data-act="cusel" data-e="${esc(em)}">${esc(l)}</button>`).join(''):'';sn.style.display=L.length?'':'none';const on=sn.querySelector('.on');if(on&&on.scrollIntoView)try{on.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}}}}
 function renderCust(){cuSub();
- $('#view').innerHTML=`<div class="hl"><h1>عُهد المناديب<small>العهدة المستلمة والمصروف منها ورصيد كل مندوب — المصروف على المستأجر يظهر في خانات التسليم والاستلام، وعلى المالك يُخصم من مستحقاته</small></h1></div><div id="cuT"></div>`;drawCust()}
+ $('#view').innerHTML=`<div class="hl"><h1>عُهد المناديب<small>العهدة المستلمة والمصروف منها ورصيد كل مندوب — المصروف على المستأجر يظهر في خانات التسليم والاستلام، وعلى المالك يُخصم من مستحقاته</small></h1></div><div id="tgT"></div><div id="cuT"></div>`;drawCust()}
 const cuKp=(l,v,c,big)=>`<div class="card" style="margin:0;padding:12px 14px;${big?'background:var(--y);border-color:var(--y)':''}"><div class="hint"${big?' style="color:#111"':''}>${l}</div><div class="num" dir="ltr" style="text-align:end;font-size:20px;font-weight:700;${c?`color:${c}`:''}">${v}</div></div>`;
 const cuGrid=a=>`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">${a}</div>`;
-function drawCust(){const el=$('#cuT');if(!el)return;if(view==='custody')cuSub();
+function drawCust(){const el=$('#cuT');if(!el)return;{const tg=$('#tgT');if(tg)tg.innerHTML=tgtStaff()}if(view==='custody')cuSub();
  if(Store.cxErr==='permission-denied'){el.innerHTML='<div class="msg e">قسم العُهد يحتاج تحديث قواعد الحماية في Firebase — من «الإعدادات» اضغط «نسخ قواعد الحماية المحدّثة» والصقها في Firebase ثم Publish.</div>';return}
  const L=couriers();if(!L.length){el.innerHTML='<div class="card"><p class="hint">لا يوجد مناديب بعد. أضف المندوب من «الإعدادات» ← المستخدمون والصلاحيات، واختر صلاحية «مندوب».</p></div>';return}
  const rows=L.map(em=>Object.assign({em},cxBal(em))),tot=k=>rows.reduce((t,x)=>t+x[k],0),last=x=>x.last?fd(x.last.date)+' — '+fmt(RND(P(x.last.amount))):'—';
@@ -1085,7 +1112,8 @@ function xfDlg(id){const t=(Store.tasks||[]).find(x=>x.id===id);if(!t)return;con
  $('#xfOk').onclick=async e=>{const to=$('#xfTo').value;if(!to){toast('اختار الزميل');return}e.target.disabled=true;const orig=t.xf?(t.xf.orig||t.xf.from):Store.uid,at=Date.now();
   try{for(const x of sc.legs){const n=Object.assign(clone(x),{courier:to,xf:{k:sc.k,from:Store.uid,orig,at},sent:{},updated:at});if(sc.dBy)n.xf.dBy=sc.dBy;
     if(sc.k==='part'&&x.type==='d'){n.status='done';n.doneAt=x.doneAt||at}else{n.status='open';delete n.doneAt}delete n.xfBack;delete n.prevCourier;await Store.putTask(n)}
-   closeModal();toast('تم التحويل لـ '+cxName(to)+' — هيوصله إشعار');cxRefresh(true)}
+   if(sc.k==='part'){const md=cxMine(t.order);if(md&&cxSt(md)!=='done'){try{await Store.putCx(Object.assign(clone(md),{xfOut:'part',updated:Date.now()}))}catch(e){}}}
+   closeModal();toast('تم التحويل لـ '+cxName(to)+' — هيوصله إشعار. اقفل ريكوستك بـ«اكتملت المهمة» علشان يتحسب في التارجت');cxRefresh(true)}
   catch(y){e.target.disabled=false;toast(y&&y.code==='permission-denied'?'لا توجد صلاحية — المسؤول محتاج يحدّث قواعد الحماية':'تعذر التحويل')}}}
 async function xfBack(id){const t=(Store.tasks||[]).find(x=>x.id===id);if(!t||!t.xf)return;const from=t.xf.from;
  if(!await confirmDlg(`إلغاء التحويل ورجوع الريكوست لـ ${cxName(from)}؟`,'إلغاء التحويل',true))return;const at=Date.now();
@@ -1290,10 +1318,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   const repOn=['acc','dmg'].filter(k=>CX.rep[k].on);for(const k of repOn){if(!String(CX.rep[k].desc||'').trim()){toast('اكتب '+REPK[k][1]);return}}
   if(!(c.t>0)&&!odoK.length&&!repOn.length){toast('اكتب مبلغ مصروف أو قراءة عداد واحدة على الأقل');return}if(CX.extra.some(x=>(RND(P(x.d))||RND(P(x.p)))&&!String(x.desc||'').trim())){toast('اكتب وصف «المصروف الآخر»');return}
   const wasRet=old&&cxSt(old)==='returned',done=wantDone||wasRet;
-  if(wantDone){const has=k=>odoK.some(([x])=>x===k),my=(Store.tasks||[]).filter(t=>t.courier===Store.uid&&normO(t.order)===normO(o)&&!(t.type==='d'&&t.xf&&t.xf.k==='part')),need=my.length?[...new Set(my.map(t=>t.type==='d'?'rOut':'rIn'))]:['rOut','rIn'],miss=need.filter(k=>!has(k));if(miss.length){toast('قبل ما تقفل الريكوست لازم قراءة العداد وصورته '+miss.map(k=>k==='rOut'?'عند التسليم للمستأجر':'عند الاستلام من المستأجر').join(' و'));return}
+  if(wantDone){const has=k=>odoK.some(([x])=>x===k),my=(Store.tasks||[]).filter(t=>t.courier===Store.uid&&normO(t.order)===normO(o)&&!(t.type==='d'&&t.xf&&t.xf.k==='part')),need=old&&old.xfOut==='part'?['rOut']:my.length?[...new Set(my.map(t=>t.type==='d'?'rOut':'rIn'))]:['rOut','rIn'],miss=need.filter(k=>!has(k));if(miss.length){toast('قبل ما تقفل الريكوست لازم قراءة العداد وصورته '+miss.map(k=>k==='rOut'?'عند التسليم للمستأجر':'عند الاستلام من المستأجر').join(' و'));return}
    if(!await confirmDlg('تأكيد: الريكوست هيتقفل ويروح للحسابات، ومش هتقدر تعدّله تاني إلا لو المحاسب رجّعهولك.','اكتملت المهمة بنجاح'))return}
   const doc=Object.assign({},old?clone(old):{},{id:old?old.id:'CX-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:Store.uid||'',name:cxName(Store.uid),order:o,renter:String(CX.renter||'').trim(),date:CX.date||iso(new Date()),rows:clone(CX.rows),extra:CX.extra.filter(x=>RND(P(x.d))||RND(P(x.p))).map(x=>({desc:String(x.desc).trim(),d:x.d,p:x.p})),owner:clone(CX.owner),notes:String(CX.notes||'').trim(),imgs:CX.imgs||[],odo:{},at:old?(old.at||Date.now()):Date.now(),updated:Date.now(),status:done?'done':'open'});
   if(done){doc.doneAt=Date.now();if(doc.nt)delete doc.nt.done}
+  doc.share=(doc.xfOut==='part'||(Store.tasks||[]).some(t=>t.courier===Store.uid&&normO(t.order)===normO(o)&&t.xf&&t.xf.k==='part'))?0.5:1;
   b.disabled=true;try{for(const[k] of odoK){const v=CX.odo[k];let img=v.img||'';if(CX.odoImg[k]){img='CI-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await Store.putCimg(img,{by:Store.uid||'',order:o,data:CX.odoImg[k],at:Date.now()});CIMG[img]=CX.odoImg[k];if(v.img)CX.odoDel.push(v.img)}doc.odo[k]={km:String(v.km).trim(),img}}
    doc.rep={};for(const k of repOn){const ids=CX.rep[k].imgs.slice();for(const data of CX.repNew[k]){const id='CI-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await Store.putCimg(id,{by:Store.uid||'',order:o,data,at:Date.now()});CIMG[id]=data;ids.push(id)}doc.rep[k]={desc:String(CX.rep[k].desc).trim(),imgs:ids}}if(!repOn.length)delete doc.rep;
    await Store.putCx(doc);for(const id of (CX.odoDel||[]).concat(CX.repDel||[]))Store.delCimg(id);if(doc.renter)dirAdd('renter',{name:doc.renter}).catch(()=>{});
@@ -1333,6 +1362,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='tkdelgrp'){if(!TK||!TK.grp)return;if(!await confirmDlg(`حذف التسليم والاستلام لحجز ${TK.order}؟`,'حذف',true))return;try{for(const t of (Store.tasks||[]).filter(x=>(x.grp||x.id)===TK.grp))await Store.delTask(t.id);TK=tkBlank();renderSched()}catch(x){toast('تعذر الحذف')}return}
  if(a==='tkdone'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;try{await Store.putTask(Object.assign(clone(t),{status:'done',doneAt:Date.now()}));toast('تمام ✓');if(view==='sched')drawSched();else cxRefresh(true)}catch(x){toast('تعذر الحفظ')}return}
  if(a==='tkdel'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;if(!await confirmDlg(`حذف ${TKT[t.type]||''} حجز ${t.order}؟`,'حذف',true))return;try{await Store.delTask(t.id);drawSched()}catch(x){toast('تعذر الحذف')}return}
+ if(a==='tgsave'){if(!Store.canApprove)return;const m=$('#tgm').value||curMonth(),n=Math.max(0,Math.round(num($('#tgn').value))),r=String($('#tgr').value||'').trim();if(n)TGT[m]={n,reward:r};else delete TGT[m];try{await Store.putTgt();toast('تم حفظ تارجت '+monthName(m));drawCust()}catch(x){toast(x&&x.code==='permission-denied'?'لا توجد صلاحية — المسؤول محتاج يحدّث قواعد الحماية':'تعذر الحفظ')}return}
  if(a==='cxtab'){XFT=b.dataset.t;cxRefresh(true);return}
  if(a==='xfto'){xfDlg(b.dataset.id);return}
  if(a==='xfback'){await xfBack(b.dataset.id);return}
@@ -1438,6 +1468,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
  if(el.dataset.rp){RP[el.dataset.rp]=el.value;if(el.dataset.rp==='mode'){if(RP.mode==='month'&&!RP.month)RP.month=curMonth();renderReports()}else drawReport();return}
 
  if(el.id==='wa'){waEdited=true;updWaLink();return}
+ if(el.id==='tgm'){TGM=el.value;drawCust();return}
  if(el.id==='rate'){SET.rateUrl=el.value.trim();clearTimeout(el._t);el._t=setTimeout(()=>Store.putSet().catch(()=>toast('تعذر حفظ الرابط — متاح للمسؤول فقط')),800);return}
  if(el.id==='clr'){SET.color=el.value;document.documentElement.style.setProperty('--y',el.value);clearTimeout(el._t);el._t=setTimeout(()=>Store.putSet().catch(()=>toast('تعذر حفظ اللون — متاح للمسؤول فقط')),600);return}
  const p=el.dataset.p;if(!p)return;let v=el.type==='checkbox'?el.checked:el.value;
