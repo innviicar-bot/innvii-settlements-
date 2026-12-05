@@ -107,7 +107,7 @@ for (const doc of cexpSnap.docs) {
   const d = doc.data(), nt = { ...(d.nt || {}) }, before = JSON.stringify(nt);
   const who = d.name || names[d.by] || String(d.by || '').split('@')[0];
   if (d.status === 'done' && !nt.done) {
-    for (const e of staff) await push(e, { title: '✅ ريكوست اكتمل', body: `${who} خلّص ريكوست حجز ${d.order} — جاهز للمراجعة`, tag: `${doc.id}-done` });
+    for (const e of staff) await push(e, { title: '✅ ريكوست اكتمل', body: `${who} خلّص ريكوست حجز ${d.order} — جاهز للمراجعة${d.rep && (d.rep.acc || d.rep.dmg) ? '\n⚠️ فيه تقرير ' + [d.rep.acc && 'حادث', d.rep.dmg && 'تلفيات'].filter(Boolean).join(' و') : ''}`, tag: `${doc.id}-done` });
     nt.done = now;
   }
   if (d.status === 'returned' && !nt.ret) {
