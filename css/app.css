@@ -249,3 +249,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .ntog input:checked+i{background:var(--y)}
 .ntog input:checked+i::after{inset-inline-start:25px}
 .ntog input:focus-visible+i{outline:2px solid #111;outline-offset:2px}
+
+.nb{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#e53935;color:#fff;font-size:12px;font-weight:700;margin-inline-start:4px;line-height:1}
+.nb.g{background:#444;color:#ddd}
+.nav button.on .nb{background:#111;color:var(--y)}
