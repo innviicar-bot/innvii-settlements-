@@ -18,6 +18,7 @@ service cloud.firestore {
     match /ops/{id} { allow read, write: if staff(); }
     match /config/push { allow read: if anyMember(); allow write: if false; }
     match /config/targets { allow read: if anyMember(); allow write: if reviewer(); }
+    match /pay/{id} { allow read, write: if reviewer(); }
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();

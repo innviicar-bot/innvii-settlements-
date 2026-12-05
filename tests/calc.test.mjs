@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('/*CALC-START*/'), src.indexOf('/*CALC-END*/'));
 const L = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther',
-  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo, tipShares, tgtCount, tgtState};')(
+  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo, tipShares, tgtCount, tgtState, aTgtCount, payCalc};')(
   () => [], x => 0, { owner: {} }, o => o && o.order, () => 0, () => []);
 
 const mk = f => { const s = L.blank(); s.info.order = 'T-1'; s.info.renter = 'اختبار'; s.info.deposit = '20000'; f(s); return s; };
@@ -179,4 +179,23 @@ test('courier target: completed requests in the start month, half for a transfer
   assert.deepEqual(L.tgtState(1.5, 30), { target: 30, left: 28.5, hit: false, pct: 5 });
   assert.equal(L.tgtState(30, 30).hit, true);
   assert.equal(L.tgtState(5, '').target, 0);
+});
+
+test('accountant target: approved settlements of the month, credited to the sender', () => {
+  const t = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  const list = [
+    { log: [{ a: 'created', by: 'acc@x', at: t(2026, 12, 1) }, { a: 'submitted', by: 'acc@x', at: t(2026, 12, 2) }, { a: 'approved', by: 'rev@x', at: t(2026, 12, 3) }] },
+    { log: [{ a: 'created', by: 'acc@x', at: t(2026, 11, 28) }, { a: 'submitted', by: 'acc@x', at: t(2026, 11, 29) }, { a: 'approved', by: 'rev@x', at: t(2026, 11, 30) }] },
+    { log: [{ a: 'created', by: 'other@x', at: t(2026, 12, 1) }, { a: 'submitted', by: 'other@x', at: t(2026, 12, 2) }, { a: 'approved', by: 'rev@x', at: t(2026, 12, 4) }] },
+    { log: [{ a: 'created', by: 'acc@x', at: t(2026, 12, 5) }, { a: 'submitted', by: 'acc@x', at: t(2026, 12, 6) }] }];
+  assert.equal(L.aTgtCount(list, 'acc@x', '2026-12'), 1);
+  assert.equal(L.aTgtCount(list, 'other@x', '2026-12'), 1);
+});
+
+test('payslip: base + tips + reward − 11% insurance − deductions; zero lines hidden', () => {
+  const r = L.payCalc({ base: '6000', insWage: '5000', insPct: 11, bonus: '1000', tips: L.P(450), ded: [{ desc: 'سلفة', amount: '500' }, { desc: '', amount: '' }] });
+  assert.equal(r.ins, L.P(550));
+  assert.equal(r.plus, L.P(7450)); assert.equal(r.minus, L.P(1050)); assert.equal(r.net, L.P(6400));
+  assert.deepEqual(r.lines.map(l => l.k), ['base', 'tips', 'bonus', 'ins', 'ded']);
+  assert.deepEqual(L.payCalc({ base: '4000' }).lines.map(l => l.k), ['base']);
 });
