@@ -983,6 +983,22 @@ const cxBlank=()=>({odo:Object.fromEntries(ODO.map(([k])=>[k,{km:'',img:''}])),o
 const cxInp=(p,ph)=>`<input data-cx="${p}" inputmode="decimal" dir="ltr" style="text-align:end;width:100%;min-width:0;box-sizing:border-box;border:1px solid #d3d3ce;border-radius:8px;padding:8px 10px;min-height:42px;font-size:16px;background:#fff" value="${esc(getP(CX,p)??'')}" placeholder="${ph||'0'}">`;
 function cxCalc(){const d={id:'_',by:Store.uid,order:CX.order,rows:CX.rows,extra:CX.extra,owner:CX.owner};const e=cxEntries(d),r=e.filter(x=>x.side==='renter').reduce((t,x)=>t+cxAmt(x),0),o=e.filter(x=>x.side==='owner').reduce((t,x)=>t+cxAmt(x),0);return{r,o,t:r+o}}
 function cxTot(){const el=$('#cxTot');if(!el)return;const c=cxCalc(),b=cxBal(Store.uid),old=CX.edit?cxDocTot((Store.cexp||[]).find(x=>x.id===CX.edit)):0,after=b.bal+old-c.t;el.innerHTML=`على المستأجر: <b>${fmt(c.r)}</b> · على المالك: <b>${fmt(c.o)}</b><br><b>يُخصم من العهدة: ${fmt(c.t)} EGP</b> · الرصيد بعد الحفظ: <b style="color:${after<0?'var(--red)':'var(--grn)'}" dir="ltr">${fmtS(after)}</b>`}
+// Job order data for a booking (from the delivery schedule): shown to the courier in the request and used to pre-fill the settlement.
+function jobOf(order){const o=normO(order);if(!o)return null;const L=(Store.tasks||[]).filter(t=>normO(t.order)===o);if(!L.length)return null;const d=L.find(t=>t.type==='d'),p=L.find(t=>t.type==='p');
+ return Object.assign({},...L.map(t=>t.info||{}),{renter:(L.find(t=>t.renter)||{}).renter||'',dAt:d&&d.at||'',pAt:p&&p.at||'',dPlace:d&&d.place||'',pPlace:p&&p.place||'',dCour:d&&d.courier||'',pCour:p&&p.courier||''})}
+const jobWhen=v=>{if(!v)return'';const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);if(!m)return esc(v);let h=+m[4];const ap=h>=12?'م':'ص';h=h%12||12;return`${m[3]}/${m[2]}/${m[1]} — ${h}:${m[5]} ${ap}`};
+function jobCard(J,title){if(!J)return'';const row=(l,v)=>v?`<div class="jr"><span>${l}</span><b>${v}</b></div>`:'';
+ return`<div class="jobc"><div class="jobc-h">📄 ${title||'بيانات أمر الشغل'}</div>
+ ${row('المستأجر',esc(J.renter||''))}${J.renterPhone?`<div class="jr"><span>رقم المستأجر</span>${phoneChip(J.renterPhone)}</div>`:''}
+ ${row('السيارة',esc([J.car,J.color].filter(Boolean).join(' · ')))}${row('اللوحة',J.plate?`<bdi>${esc(J.plate)}</bdi>`:'')}
+ ${row('المالك',esc(J.owner||''))}${J.ownerPhone?`<div class="jr"><span>رقم المالك</span>${phoneChip(J.ownerPhone)}</div>`:''}
+ ${J.dAt||J.dPlace?`<div class="jr"><span>🚗 التسليم للمستأجر</span><b>${jobWhen(J.dAt)}${J.dPlace?'<br>📍 '+esc(J.dPlace):''}</b></div>`:''}
+ ${J.pAt||J.pPlace?`<div class="jr"><span>🔑 الاستلام من المستأجر</span><b>${jobWhen(J.pAt)}${J.pPlace?'<br>📍 '+esc(J.pPlace):''}</b></div>`:''}</div>`}
+// Fill empty settlement fields from the job order of the booking.
+function jobFill(t,order){const J=jobOf(order);if(!J)return 0;let n=0;const put=(o,k,v)=>{if(v&&!String(o[k]??'').trim()){o[k]=v;n++}};
+ put(t.info,'renter',J.renter);put(t.info,'phone',J.renterPhone);if(J.car){const w=String(J.car).trim().split(/\s+/);put(t.info,'make',w[0]);put(t.info,'model',w.slice(1).join(' '))}put(t.info,'plate',J.plate);
+ put(t.info,'start',J.dAt);put(t.info,'end',J.pAt);t.ops=t.ops||{};put(t.ops,'owner',J.owner);put(t.ops,'ownerPhone',J.ownerPhone);
+ if(J.owner&&!String(t.ops.comm??'').trim()){const o=(Store.dir||[]).find(d=>d.kind==='owner'&&AN(d.name)===AN(J.owner)&&String(d.comm||'').trim());if(o){t.ops.comm=o.comm;n++}}return n}
 function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
  const docs=b.docs.slice().sort((p,q)=>(q.at||0)-(p.at||0));
  const mv=[...b.c.map(x=>({t:'c',x})),...docs.map(x=>({t:'d',x}))].sort((p,q)=>String(q.x.date).localeCompare(String(p.x.date))||(q.x.at||0)-(p.x.at||0)).slice(0,80);
@@ -993,6 +1009,7 @@ function renderCourier(){if(!CX)CX=cxBlank();const em=Store.uid,b=cxBal(em);
  <div class="card"><h2>${CX.edit?'ريكوست حجز '+esc(CX.order):'تسجيل تسليم أو استلام'}</h2>${(()=>{const d=CX.edit&&(Store.cexp||[]).find(z=>z.id===CX.edit);if(!d)return'';return cxSt(d)==='returned'?`<div class="msg e"><b>رجّعه المحاسب للتعديل:</b> ${esc(d.retNote||'—')}<br>عدّل المطلوب واضغط «حفظ التعديلات» — هيتقفل ويرجع للحسابات على طول.</div>`:'<div class="msg o">الريكوست ده محفوظ ولسه مفتوح. كمّل المرحلة التانية، ولما تخلص اضغط «اكتملت المهمة بنجاح».</div>'})()}
  <div class="fs"><div class="f"><label for="cxo">رقم الحجز <span class="req">*</span></label><input id="cxo" data-cx="order" dir="ltr" value="${esc(CX.order)}"></div><div class="f"><label for="cxr">اسم المستأجر</label><input id="cxr" data-cx="renter" autocomplete="off" value="${esc(CX.renter||'')}" placeholder="اكتب أول حرف واختار"></div><div class="f"><label for="cxd">تاريخ بداية الريكوست</label><input id="cxd" type="date" data-cx="date" value="${esc(CX.date)}"></div></div>
  <h3 style="margin:18px 0 4px">قراءات عداد الكيلومتر</h3><p class="hint">في كل مرحلة بتعملها: اكتب قراءة العداد وارفع صورة واضحة للعداد. سيب المراحل اللي ماعملتهاش فاضية.</p>
+ ${jobCard(jobOf(CX.order))}
  <div class="fs">${ODO.map(([k,l])=>{const v=CX.odo[k]||{},src=CX.odoImg[k]||CIMG[v.img];return`<div class="f" style="border:1px solid var(--line);border-radius:12px;padding:10px"><label><b>${k==='ownOut'||k==='rOut'?'المرحلة 1':'المرحلة 2'}</b> · ${l}</label><input data-cx="odo.${k}.km" inputmode="numeric" dir="ltr" placeholder="قراءة العداد (كم)" value="${esc(v.km||'')}" style="text-align:end">${src&&/^data:image\//.test(src)?`<div class="th" style="margin-top:6px"><img src="${src}" alt=""><button data-act="cxodox" data-k="${k}" aria-label="حذف الصورة">×</button></div>`:`<div class="bar" style="margin-top:6px"><label class="btn sm g">📷 صوّر العداد<input type="file" accept="image/*" capture="environment" data-cxodo="${k}" hidden></label>${SET.galleryOdo===false?'':`<label class="btn sm g">🖼️ من الصور<input type="file" accept="image/*" data-cxodo="${k}" hidden></label>`}</div>`}</div>`}).join('')}</div>
  <h3 style="margin:18px 0 4px">على المستأجر — مصاريف التسليم والاستلام</h3><p class="hint">اترك أي خانة فارغة إن لم توجد.</p>
  <div class="scroll"><table class="t" style="min-width:0;width:100%;table-layout:fixed"><colgroup><col style="width:34%"><col><col><col style="width:48px"></colgroup><thead><tr><th>البند</th><th>تسليم</th><th>استلام</th><th></th></tr></thead><tbody>
@@ -1048,7 +1065,7 @@ const TKT={d:'تسليم للمستأجر',p:'استلام من المستأجر
 const PLACES=['مطار القاهرة الدولي','مطار سفنكس الدولي','مطار برج العرب','مطار الإسكندرية','عنوان العميل'];
 let TK=null;const TF={show:'next',courier:''};
 const tkLeg=()=>({id:'',at:'',place:'',courier:''});
-const tkBlank=()=>({grp:'',order:'',renter:'',notes:'',same:true,d:tkLeg(),p:tkLeg()});
+const tkBlank=()=>({grp:'',order:'',renter:'',notes:'',info:{},same:true,d:tkLeg(),p:tkLeg()});
 const tkMs=t=>{const d=pd(t&&t.at);return d?d.getTime():0};
 function tkState(t){if(t.status==='done')return['done','تم'];const ms=tkMs(t);if(ms&&ms<Date.now())return['late','فات الميعاد'];return['open','قادم']}
 const tkChip=t=>{const [k,l]=tkState(t);return`<span class="chip ${k==='done'?'paid':k==='late'?'await_refund':'review'}">${l}</span>`};
@@ -1070,11 +1087,13 @@ function drawTkForm(){const el=$('#tkF');if(!el)return;if(!TK){el.innerHTML='';r
  const csel=(path,val)=>`<select id="tk_${path.replace('.','_')}" data-tk="${path}"><option value="">— لم يُحدد بعد —</option>${cs.map(e=>`<option value="${esc(e)}"${val===e?' selected':''}>${esc(cxName(e))}</option>`).join('')}</select>`;
  const ji=TK.info||{};el.innerHTML=`<div class="card" style="border-color:var(--y)"><h2>${TK.grp?'تعديل ريكوست':'إضافة ريكوست'}</h2>
  <div class="bar" style="margin:0 0 10px"><label class="btn p">📄 ارفع أمر الشغل<input type="file" accept="application/pdf,image/*" id="jobUp" hidden></label><span class="hint">PDF أو صورة — البيانات بتتملى لوحدها، ورقم الحجز من اسم الملف</span></div>
- ${Object.values(ji).some(Boolean)||TK.d.place||TK.p.place?`<div class="msg o" style="line-height:1.9">${ji.car?`🚗 <b>${esc(ji.car)}</b>${ji.color?' · '+esc(ji.color):''}${ji.plate?' · لوحة <bdi>'+esc(ji.plate)+'</bdi>':''}<br>`:''}${ji.owner?`المالك: <b>${esc(ji.owner)}</b> <bdi dir="ltr">${esc(ji.ownerPhone||'')}</bdi><br>`:''}${ji.renterPhone?`رقم المستأجر: <bdi dir="ltr">${esc(ji.renterPhone)}</bdi><br>`:''}${TK.d.place?`📍 التسليم: ${esc(TK.d.place)}<br>`:''}${TK.p.place?`📍 الاستلام: ${esc(TK.p.place)}`:''}</div>`:''}<div class="fs">
+<div class="fs">
  <div class="f"><label for="tko">رقم الحجز <span class="req">*</span></label><input id="tko" data-tk="order" dir="ltr" list="tkol" value="${esc(TK.order)}" autocomplete="off"><datalist id="tkol">${tkOrders().map(o=>`<option value="${esc(o)}">`).join('')}</datalist></div>
  <div class="f"><label for="tkr">اسم المستأجر</label><input id="tkr" data-tk="renter" value="${esc(TK.renter)}" autocomplete="off"></div></div>
  <div class="fs" style="margin-top:12px"><div class="f"><label for="tk_d_at">🚗 تاريخ وساعة التسليم للمستأجر <span class="req">*</span></label><input id="tk_d_at" type="datetime-local" data-tk="d.at" value="${esc(TK.d.at)}"></div>
  <div class="f"><label for="tk_p_at">🔑 تاريخ وساعة الاستلام من المستأجر</label><input id="tk_p_at" type="datetime-local" data-tk="p.at" value="${esc(TK.p.at)}"></div></div>
+ <details class="jobd"${Object.values(ji).some(Boolean)||TK.d.place||TK.p.place?' open':''}><summary>📄 بيانات أمر الشغل <span class="hint" style="font-weight:400">— بتظهر للمندوب في الريكوست</span></summary><div class="fs">
+ ${[['info.renterPhone','رقم المستأجر','tel'],['info.owner','اسم المالك',''],['info.ownerPhone','رقم المالك','tel'],['info.car','السيارة (الماركة والموديل والسنة)',''],['info.color','اللون',''],['info.plate','رقم اللوحة',''],['d.place','📍 مكان التسليم للمستأجر',''],['p.place','📍 مكان الاستلام من المستأجر','']].map(([k,l,t])=>{const v=k.startsWith('info.')?ji[k.slice(5)]||'':TK[k[0]].place||'';return`<div class="f"><label for="tkj_${k.replace('.','_')}">${l}</label><input id="tkj_${k.replace('.','_')}" data-tk="${k}"${t==='tel'?' dir="ltr" inputmode="tel"':''} value="${esc(v)}" autocomplete="off"></div>`}).join('')}</div></details>
  <div class="fs" style="margin-top:12px"><div class="f"><label for="tk_d_courier">المندوب <span class="hint">(اختياري — تقدر تحدده بعدين)</span></label>${csel('d.courier',TK.d.courier)}</div>${TK.same?'':`<div class="f"><label for="tk_p_courier">مندوب الاستلام</label>${csel('p.courier',TK.p.courier)}</div>`}</div>
  <label style="display:flex;gap:10px;align-items:center;min-height:40px;margin-top:8px;cursor:pointer"><input type="checkbox" data-tk="same" ${TK.same?'checked':''} style="width:20px;height:20px"> نفس المندوب في التسليم والاستلام</label>
  ${cs.length?'':'<p class="hint">ضيف المناديب من الإعدادات ← المستخدمون والصلاحيات</p>'}
@@ -1244,7 +1263,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(a==='accxadd'){const A=S.acc[+b.dataset.i];if(!A)return;A.ex=A.ex||[];A.ex.push({desc:'',amount:''});dirty=true;render();return}
  if(a==='accxdel'){const A=S.acc[+b.dataset.i];if(!A||!A.ex)return;A.ex.splice(+b.dataset.j,1);dirty=true;render();return}
  if(a==='rgt'){RG.t=b.dataset.k;renderRegTable();scrollTo(0,0);return}
- if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;{const o=normO(b.dataset.o),cd=(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter),tk=(Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter);const rn=(cd&&cd.renter)||(tk&&tk.renter)||'';if(rn){S.info.renter=rn;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(rn)&&d.phone);if(r)S.info.phone=r.phone}}dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
+ if(a==='cxstart'){if(!await guard())return;S=blank();S.info.order=b.dataset.o;if(b.dataset.d)S.ops.date=b.dataset.d;{const o=normO(b.dataset.o),cd=(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter),tk=(Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter);const rn=(cd&&cd.renter)||(tk&&tk.renter)||'';if(rn){S.info.renter=rn;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(rn)&&d.phone);if(r)S.info.phone=r.phone}}jobFill(S,b.dataset.o);dirty=true;waEdited=false;PEND.clear();DELQ.clear();await cxLoadOdo(b.dataset.o);view='editor';step=1;render();scrollTo(0,0);toast('بدأت تسوية الحجز '+b.dataset.o+' — كمّل البيانات واحفظ');return}
  if(a==='tknew'){TK=tkBlank();drawTkForm();const o=$('#tko');if(o){o.scrollIntoView({behavior:'smooth',block:'center'});o.focus()}return}
  if(a==='tkcancel'){TK=tkBlank();drawTkForm();return}
  if(a==='tkedit'){const t=(Store.tasks||[]).find(x=>x.id===b.dataset.id);if(!t)return;const g=t.grp||t.id,legs=(Store.tasks||[]).filter(x=>(x.grp||x.id)===g);const d=legs.find(x=>x.type==='d'),p=legs.find(x=>x.type==='p');
@@ -1356,7 +1375,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
  if(el.dataset.cxrep){CX.rep[el.dataset.cxrep].desc=el.value;return}
  if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();return}
  if(el.dataset.cu){CU[el.dataset.cu]=el.value;if(el.dataset.cu==='mode'){if(CU.mode==='month'&&!CU.month)CU.month=curMonth();drawCust()}else drawCuItems();return}
- if(el.dataset.tk){if(!TK)return;const k=el.dataset.tk;setP(TK,k,el.type==='checkbox'?el.checked:el.value);
+ if(el.dataset.tk){if(!TK)return;const k=el.dataset.tk;if(k.startsWith('info.')&&!TK.info)TK.info={};setP(TK,k,el.type==='checkbox'?el.checked:el.value);
   if(k==='order'&&!String(TK.renter||'').trim()){const r=tkRenter(el.value);if(r){TK.renter=r;const ri=$('#tkr');if(ri)ri.value=r}}
   if(k==='same'||(k==='d.courier'&&TK.same))drawTkForm();return}
  if(el.dataset.tf){TF[el.dataset.tf]=el.value;drawSched();return}
@@ -1372,6 +1391,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
  if(p==='status'){const old=S.status;if((v==='refunded'||v==='paid')&&!S.transfer.date){toast('سجّل تاريخ التحويل وطريقته أولًا');el.value=old;return}S.status=v;log('status',{st:v})}
  setP(S,p,v);dirty=true;
  if((p==='transfer.date'||p==='transfer.method')&&step===4){autoTr();render();return}
+ if(p==='info.order'&&jobFill(S,v)){render();toast('اتملت بيانات الحجز من أمر الشغل');return}
  if(p==='info.order'&&!String(S.info.renter||'').trim()){const o=normO(v),src=o&&((Store.tasks||[]).find(t=>normO(t.order)===o&&t.renter)||(Store.cexp||[]).find(d=>normO(d.order)===o&&d.renter));if(src){S.info.renter=src.renter;const r=(Store.dir||[]).find(d=>d.kind==='renter'&&AN(d.name)===AN(src.renter)&&d.phone);if(r&&!String(S.info.phone||'').trim())S.info.phone=r.phone;const ri=$('#f_info_renter'),pi=$('#f_info_phone');if(ri)ri.value=S.info.renter;if(pi)pi.value=S.info.phone||'';toast('اتملى اسم المستأجر من بيانات الحجز')}}
  if(['lang','incAcc','waSum'].includes(p))waEdited=false;
  if(el.dataset.rr){render();return}
@@ -1379,7 +1399,7 @@ document.addEventListener('input',e=>{const el=e.target;if(acCtx(el))acShow(el);
 
 document.addEventListener('change',async e=>{const el=e.target;
  if(el.dataset.pm){if(!isAdm())return;const e2=el.dataset.pm,r=((FB.roles||{}).emails||{})[e2],P=permOf(e2,r),k=el.dataset.pk,v=el.dataset.pv,L=new Set(P[k]);el.checked?L.add(v):L.delete(v);P[k]=(k==='pages'?PAGES:RTYPES).map(([x])=>x).filter(x=>L.has(x));await permSave(e2,P);return}
- if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();if(el.dataset.cx==='order'&&!CX.edit){const d=cxMine(el.value);if(d)await cxOpen(d)}return}
+ if(el.dataset.cx){setP(CX,el.dataset.cx,el.value);cxTot();if(el.dataset.cx==='order'&&!CX.edit){const d=cxMine(el.value);if(d){await cxOpen(d);return}const J=jobOf(el.value);if(J){if(!String(CX.renter||'').trim()&&J.renter)CX.renter=J.renter;renderCourier()}}return}
  if(el.dataset.cxodo){const k=el.dataset.cxodo,f=el.files[0];if(f){try{CX.odoImg[k]=await compress(f)}catch(x){toast('تعذر قراءة الصورة')}}renderCourier();return}
  if(el.id==='jobUp'){const f=el.files[0];if(!f||!TK)return;toast('بيقرا أمر الشغل…');busy(1);let J;try{J=await jobRead(f)}catch(x){busy(0);toast(x&&x.message==='libs'?'تعذر تحميل أداة القراءة — تأكد من الإنترنت':'تعذر قراءة الملف');return}busy(0);
   const got=Object.values(J).filter(Boolean).length;if(got<2){toast('ماقدرتش أقرا بيانات من الملف ده — اكتبها بإيدك');return}
