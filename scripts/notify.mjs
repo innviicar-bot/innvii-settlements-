@@ -48,7 +48,7 @@ const H = 3600e3;
 const [tasksSnap, pushSnap, rolesDoc] = await Promise.all([db.collection('tasks').get(), db.collection('push').get(), db.doc('config/roles').get()]);
 const roles = rolesDoc.exists ? rolesDoc.data() : { emails: {} };
 const names = roles.names || {};
-const staff = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'accountant' || r === 'reviewer').map(([e]) => e)].filter(Boolean);
+const staff = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'accountant' || r === 'reviewer' || r === 'cfo').map(([e]) => e)].filter(Boolean);
 const subs = {};
 for (const d of pushSnap.docs) { const x = d.data(); if (x && x.by && x.sub) (subs[x.by] = subs[x.by] || []).push({ ref: d.ref, sub: x.sub }); }
 const cexpSnap = await db.collection('cexp').get();
@@ -138,7 +138,7 @@ for (const doc of cexpSnap.docs) {
   const stlSnap = await db.collection('settlements').get();
   const ntRef = db.doc('config/ntstl'), ntDoc = await ntRef.get(), firstRun = !ntDoc.exists;
   const seen = { ...((ntDoc.exists && ntDoc.data().seen) || {}) }, before = JSON.stringify(seen);
-  const reviewers = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'reviewer').map(([e]) => e)].filter(Boolean);
+  const reviewers = [roles.admin, ...Object.entries(roles.emails || {}).filter(([, r]) => r === 'reviewer' || r === 'cfo').map(([e]) => e)].filter(Boolean);
   const nm = e => names[e] || String(e || '').split('@')[0];
   for (const doc of stlSnap.docs) {
     const s = doc.data(), log = (s.log || []).filter(l => ['submitted', 'returned', 'approved'].includes(l.a)), ev = log[log.length - 1];

@@ -346,7 +346,7 @@ const FUEL=[['','—'],['0/8','0/8 (فارغ)'],['1/8','1/8'],['2/8','2/8 (رب�
 let S=blank(),view='editor',step=1,dirty=false,PEND=new Set(),DELQ=new Set(),waEdited=false,DL=null;
 
 /* ---------- Firebase (shared database for the standalone file) ---------- */
-const ROLE={admin:'المسؤول',reviewer:'مراجع',accountant:'محاسب',courier:'مندوب'};
+const ROLE={admin:'المسؤول',cfo:'المدير المالي',reviewer:'مراجع',accountant:'محاسب',courier:'مندوب'};
 const FB={auth:null,user:null,roles:null,db:null};
 const FB_EMBED={apiKey:'AIzaSyD-_2d6DjFOXYV2z0d7otKNeQT4k6RaG60',authDomain:'innvii-settlements.firebaseapp.com',projectId:'innvii-settlements',storageBucket:'innvii-settlements.firebasestorage.app',messagingSenderId:'773430303571',appId:'1:773430303571:web:8005c23c23c2ad08949fa6'};
 const fbCfg=()=>lsGet('innvii_fb')||FB_EMBED;
@@ -375,7 +375,7 @@ async function fbInit(st){
  FB.roles=roles||{emails:{}};const role=(roles&&roles.admin===email)?'admin':((roles&&roles.emails)||{})[email];
  if(!ROLE[role]){fbScreen(`<h2>الحساب غير مفعّل</h2><p>الحساب <b dir="ltr">${esc(email)}</b> لم تُحدَّد له صلاحية بعد. اطلب من المسؤول إضافته من «الإعدادات ← المستخدمون والصلاحيات».</p><div class="bar"><button class="btn g" data-act="logout">خروج</button></div>`);await new Promise(()=>{})}
  document.querySelector('.nav').style.display='';$('#nOut').style.display='';document.body.style.background='';document.querySelector('header.top').style.display='';
- st.role=role;st.uid=email;st.mode='firebase';st.canApprove=role==='admin'||role==='reviewer';st.db=FB.db}
+ st.role=role;st.uid=email;st.mode='firebase';st.canApprove=role==='admin'||role==='cfo'||role==='reviewer';st.db=FB.db}
 // Instant alerts while the app is open: settlement sent for review (reviewers), returned or approved (the accountant who sent it).
 // The hourly server job sends the same alert as a push with the same tag, so the phone replaces it instead of showing it twice.
 let STL_SEEN=null;
@@ -404,25 +404,21 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && em() == '${adm}'; }
     function rolesDoc() { return get(/databases/$(database)/documents/config/roles).data; }
     function role() { return isAdmin() ? 'admin' : ((exists(/databases/$(database)/documents/config/roles) && em() in rolesDoc().emails) ? rolesDoc().emails[em()] : 'none'); }
-    function staff() { return signedIn() && role() in ['admin', 'reviewer', 'accountant']; }
-    function anyMember() { return signedIn() && role() in ['admin', 'reviewer', 'accountant', 'courier']; }
-    function reviewer() { return signedIn() && role() in ['admin', 'reviewer']; }
+    function staff() { return signedIn() && role() in ['admin', 'cfo', 'reviewer', 'accountant']; }
+    function anyMember() { return signedIn() && role() in ['admin', 'cfo', 'reviewer', 'accountant', 'courier']; }
+    function reviewer() { return signedIn() && role() in ['admin', 'cfo', 'reviewer']; }
+    function finance() { return signedIn() && role() in ['admin', 'cfo']; }
     function courier() { return signedIn() && role() == 'courier'; }
     function locked(st) { return st in ['approved', 'sent', 'await_refund', 'refunded', 'await_payment', 'paid', 'closed']; }
-    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if isAdmin(); }
-    match /config/settings { allow read: if anyMember(); allow write: if isAdmin(); }
+    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if finance(); }
+    match /config/settings { allow read: if anyMember(); allow write: if finance(); }
     match /jobs/{id} { allow read, write: if anyMember(); }
     match /attachments/{id} { allow read, write: if staff(); }
     match /ops/{id} { allow read, write: if staff(); }
     match /config/push { allow read: if anyMember(); allow write: if false; }
     match /config/targets { allow read: if anyMember(); allow write: if reviewer(); }
     match /pay/{id} { allow read, write: if reviewer(); }
-    match /acc/{id} {
-      allow read: if staff();
-      allow create: if reviewer() || (staff() && request.resource.data.get('st', 'open') in ['open', 'review']);
-      allow update: if reviewer() || (staff() && resource.data.get('st', 'open') == 'open' && request.resource.data.get('st', 'open') in ['open', 'review']);
-      allow delete: if reviewer();
-    }
+    match /acc/{id} { allow read, write: if finance(); }
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();
@@ -467,13 +463,13 @@ function fbCard(part){if(window.claude)return'';const c=fbCfg();if(!c&&part==='u
  <div class="fs one"><div class="f"><label for="fbAdm">بريد المسؤول (حسابك)</label><input id="fbAdm" type="email" dir="ltr" placeholder="name@example.com"></div></div><div class="bar"><button class="btn g" data-act="fbrules">نسخ قواعد الحماية (Rules)</button></div>
  <div class="fs one"><div class="f"><label for="fbTxt">إعدادات المشروع (firebaseConfig)</label><textarea id="fbTxt" dir="ltr" style="min-height:150px;font-size:13px" placeholder="const firebaseConfig = { apiKey: ... };"></textarea></div></div><div class="bar"><button class="btn y" data-act="fbsave">ربط هذا الجهاز</button></div></div>`;
  const em=Store.uid||'',rl=Store.role;let users='';
- if(rl==='admin'){const E=Object.entries((FB.roles&&FB.roles.emails)||{});users=`<h3 style="margin-top:18px">المستخدمون والصلاحيات</h3><table class="t stack"><thead><tr><th>البريد</th><th>الصلاحية</th><th></th></tr></thead><tbody><tr><td><span dir="ltr">${esc(FB.roles.admin)}</span>${((FB.roles.names||{})[FB.roles.admin])?` <span class="hint">${esc(FB.roles.names[FB.roles.admin])}</span>`:''}</td><td>${ROLE.admin}</td><td><button class="btn sm g" data-act="uadmname">تعديل الاسم</button></td></tr>${E.map(([e,r])=>`<tr><td><span dir="ltr">${esc(e)}</span>${((FB.roles.names||{})[e])?` <span class="hint">${esc(FB.roles.names[e])}</span>`:''}${((FB.roles.phones||{})[e])?` <span class="hint" dir="ltr">${esc(FB.roles.phones[e])}</span>`:''}</td><td>${esc(ROLE[r]||r)}</td><td><div class="bar" style="margin:0;flex-wrap:nowrap"><button class="btn sm g" data-act="uedit" data-e="${esc(e)}">تعديل</button><button class="btn sm r" data-act="udel" data-e="${esc(e)}">إزالة</button></div></td></tr>`).join('')}</tbody></table>
- <div class="fs" style="margin-top:12px"><div class="f"><label for="uE">بريد الموظف</label><input id="uE" type="email" dir="ltr"></div><div class="f"><label for="uP">كلمة مرور مبدئية</label><input id="uP" type="text" dir="ltr" placeholder="6 أحرف على الأقل"></div><div class="f"><label for="uR">الصلاحية</label><select id="uR"><option value="accountant">محاسب — يجهّز ويرسل للمراجع</option><option value="reviewer">مراجع — يعتمد أو يعيد للتعديل</option><option value="courier">مندوب — يسجّل مصروفات الريكوست من عهدته فقط</option></select></div><div class="f"><label for="uN">اسم الموظف</label><input id="uN" placeholder="يظهر في عُهد المناديب"></div><div class="f"><label for="uT">رقم الموبايل (واتساب)</label><input id="uT" type="tel" dir="ltr" placeholder="01xxxxxxxxx"></div></div>
+ if(rl==='admin'||rl==='cfo'){const E=Object.entries((FB.roles&&FB.roles.emails)||{});users=`<h3 style="margin-top:18px">المستخدمون والصلاحيات</h3><table class="t stack"><thead><tr><th>البريد</th><th>الصلاحية</th><th></th></tr></thead><tbody><tr><td><span dir="ltr">${esc(FB.roles.admin)}</span>${((FB.roles.names||{})[FB.roles.admin])?` <span class="hint">${esc(FB.roles.names[FB.roles.admin])}</span>`:''}</td><td>${ROLE.admin}</td><td><button class="btn sm g" data-act="uadmname">تعديل الاسم</button></td></tr>${E.map(([e,r])=>`<tr><td><span dir="ltr">${esc(e)}</span>${((FB.roles.names||{})[e])?` <span class="hint">${esc(FB.roles.names[e])}</span>`:''}${((FB.roles.phones||{})[e])?` <span class="hint" dir="ltr">${esc(FB.roles.phones[e])}</span>`:''}</td><td>${esc(ROLE[r]||r)}</td><td><div class="bar" style="margin:0;flex-wrap:nowrap"><button class="btn sm g" data-act="uedit" data-e="${esc(e)}">تعديل</button><button class="btn sm r" data-act="udel" data-e="${esc(e)}">إزالة</button></div></td></tr>`).join('')}</tbody></table>
+ <div class="fs" style="margin-top:12px"><div class="f"><label for="uE">بريد الموظف</label><input id="uE" type="email" dir="ltr"></div><div class="f"><label for="uP">كلمة مرور مبدئية</label><input id="uP" type="text" dir="ltr" placeholder="6 أحرف على الأقل"></div><div class="f"><label for="uR">الصلاحية</label><select id="uR"><option value="accountant">محاسب — يجهّز ويرسل للمراجع</option><option value="cfo">المدير المالي — كل صلاحيات النظام والحسابات ويحدد صلاحيات الموظفين</option><option value="reviewer">مراجع — يعتمد أو يعيد للتعديل</option><option value="courier">مندوب — يسجّل مصروفات الريكوست من عهدته فقط</option></select></div><div class="f"><label for="uN">اسم الموظف</label><input id="uN" placeholder="يظهر في عُهد المناديب"></div><div class="f"><label for="uT">رقم الموبايل (واتساب)</label><input id="uT" type="tel" dir="ltr" placeholder="01xxxxxxxxx"></div></div>
  <p class="hint" style="margin-top:6px">يُنشأ حساب الموظف بكلمة المرور المبدئية، ويقدر يغيّرها من «نسيت كلمة المرور». لو للموظف حساب بالفعل اترك كلمة المرور فارغة.</p><div class="bar"><button class="btn y" data-act="uadd">إضافة المستخدم</button></div>`}
  if(part==='users')return users?`<div class="card">${users.replace('<h3 style="margin-top:18px">','<h3 style="margin-top:0">')}</div>`:'';
  const loc=(lsGet('innvii_stl')||[]).length;
  return`<div class="card"><h2>قاعدة البيانات المشتركة (Firebase)</h2><div class="kv"><span>المشروع</span><b dir="ltr">${esc(c.projectId)}</b><span>الحساب</span><b dir="ltr">${esc(em)}</b><span>الصلاحية</span><b>${esc(ROLE[rl]||'—')}</b></div>
- <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div></div>`}
+ <div class="bar"><button class="btn g" data-act="logout">تسجيل الخروج</button>${rl==='admin'||rl==='cfo'?'<button class="btn g" data-act="rulescopy">نسخ قواعد الحماية المحدّثة</button>':''}${loc&&rl!=='courier'?`<button class="btn g" data-act="migrate">رفع ${loc} تسوية محفوظة على هذا الجهاز</button>`:''}</div></div>`}
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('innvii_settlements',1);r.onupgradeneeded=()=>r.result.createObjectStore('att');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
  async op(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('att',mode);const q=fn(t.objectStore('att'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
 let TGT={};
@@ -897,17 +893,18 @@ function ownerReportHTML(){const d=ownerData(),th='style="text-align:right;paddi
 
 /* ---------- page permissions (admin chooses what each user sees) ---------- */
 const PAGES=[['new','تسوية جديدة'],['register','سجل التسويات'],['sched','جدول التسليمات'],['owners','مستحقات الملاك'],['custody','عُهد المناديب'],['reports','التقارير'],['acc','الحسابات'],['db','قاعدة البيانات']];
-const isAdm=()=>!Store.db||Store.mode!=='firebase'||Store.role==='admin';
-function permDef(role){const pg=PAGES.map(([k])=>k),rp=RTYPES.map(([k])=>k);return role==='accountant'?{pages:pg,reports:['ops']}:{pages:pg,reports:rp}}
+const isAdm=()=>!Store.db||Store.mode!=='firebase'||Store.role==='admin'||Store.role==='cfo';
+const isFin=()=>!Store.db||Store.mode!=='firebase'||Store.role==='admin'||Store.role==='cfo';
+function permDef(role){const pg=PAGES.map(([k])=>k).filter(k=>k!=='acc'),rp=RTYPES.map(([k])=>k);return role==='accountant'?{pages:pg,reports:['ops']}:{pages:pg,reports:rp}}
 function permOf(em,role){const P=((FB.roles||{}).perms||{})[em],d=permDef(role);return{pages:Array.isArray(P&&P.pages)?P.pages:d.pages,reports:Array.isArray(P&&P.reports)?P.reports:d.reports}}
 function myPerm(){if(isAdm())return{pages:PAGES.map(([k])=>k),reports:RTYPES.map(([k])=>k)};return permOf(Store.uid,Store.role)}
-const canPage=k=>myPerm().pages.includes(k);
+const canPage=k=>k==='acc'?isFin():myPerm().pages.includes(k);
 const VIEWKEY={register:'register',sched:'sched',owners:'owners',custody:'custody',reports:'reports',acc:'acc'};
-function viewOk(v){if(v==='pay')return!!Store.canApprove&&Store.role!=='accountant'&&Store.role!=='courier';if(isAdm())return true;if(v==='editor')return canPage('new')||canPage('register');if(v==='settings')return canPage('db');const k=VIEWKEY[v];return!k||canPage(k)}
+function viewOk(v){if(v==='acc')return isFin();if(v==='pay')return!!Store.canApprove&&Store.role!=='accountant'&&Store.role!=='courier';if(isAdm())return true;if(v==='editor')return canPage('new')||canPage('register');if(v==='settings')return canPage('db');const k=VIEWKEY[v];return!k||canPage(k)}
 function navPerm(){if(Store.role==='courier')return;const m={nNew:'new',nReg:'register',nSch:'sched',nOwn:'owners',nCus:'custody',nRep:'reports',nAcc:'acc'};for(const[id,k] of Object.entries(m)){const b=$('#'+id);if(b)b.style.display=canPage(k)?'':'none'}const st=$('#nSet');if(st)st.style.display=isAdm()||canPage('db')?'':'none';const np=$('#nPay');if(np)np.style.display=viewOk('pay')?'':'none'}
-function permCard(){const R=FB.roles||{},E=Object.entries(R.emails||{}).filter(([e,r])=>r!=='courier');
+function permCard(){const R=FB.roles||{},E=Object.entries(R.emails||{}).filter(([e,r])=>r!=='courier'&&r!=='cfo');
  if(!E.length)return'<div class="card"><p class="hint">لا يوجد مستخدمين غير المناديب. أضف المستخدمين من «المستخدمون والصلاحيات».</p></div>';
- return`<div class="card"><h2>صلاحيات الصفحات</h2><p class="hint">علّم على اللي يظهر لكل مستخدم. التغيير بيظهر عنده أول ما يفتح التطبيق تاني. المناديب ثابتين على شاشة «المهام». حساب Innvii بيشوف كل حاجة دايمًا.</p></div>`+
+ return`<div class="card"><h2>صلاحيات الصفحات</h2><p class="hint">علّم على اللي يظهر لكل مستخدم. التغيير بيظهر عنده أول ما يفتح التطبيق تاني. المناديب ثابتين على شاشة «المهام». حساب Innvii والمدير المالي بيشوفوا كل حاجة دايمًا، وصفحة «الحسابات» ليهم هما بس.</p></div>`+
  E.map(([e,r])=>{const P=permOf(e,r),nm=(R.names||{})[e]||e;return`<div class="card"><div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline"><h2 style="margin:0">${esc(nm)}</h2><span class="chip">${esc(ROLE[r]||r)}</span><span class="hint" dir="ltr">${esc(e)}</span></div>
   <h3 style="margin:14px 0 6px">الصفحات</h3><div class="pchk">${PAGES.map(([k,l])=>`<label><input type="checkbox" data-pm="${esc(e)}" data-pk="pages" data-pv="${k}"${P.pages.includes(k)?' checked':''}> ${l}</label>`).join('')}</div>
   <h3 style="margin:14px 0 6px">التقارير</h3><div class="pchk">${RTYPES.map(([k,l])=>`<label><input type="checkbox" data-pm="${esc(e)}" data-pk="reports" data-pv="${k}"${P.reports.includes(k)?' checked':''}${P.pages.includes('reports')?'':' disabled'}> ${l}</label>`).join('')}</div>
@@ -1120,7 +1117,7 @@ let PAY={emp:null,m:{}},PYM='';
 async function payLoad(m){try{if(!PAY.emp){if(Store.db){const d=await Store.db.doc('pay/emp').get();PAY.emp=d.exists?d.data():{}}else PAY.emp=lsGet('innvii_payemp')||{}}
  if(!PAY.m[m]){if(Store.db){const d=await Store.db.doc('pay/m-'+m).get();PAY.m[m]=d.exists?d.data():{}}else PAY.m[m]=(lsGet('innvii_paym')||{})[m]||{}}}catch(e){PAY.err=(e&&e.code)||'err'}}
 async function paySave(m){if(Store.db){await Store.db.doc('pay/emp').set(clone(PAY.emp||{}));if(m)await Store.db.doc('pay/m-'+m).set(clone(PAY.m[m]||{}))}else{lsSet('innvii_payemp',PAY.emp||{});const all=lsGet('innvii_paym')||{};if(m)all[m]=PAY.m[m]||{};lsSet('innvii_paym',all)}}
-const payEmps=()=>Object.entries((FB.roles&&FB.roles.emails)||{}).filter(([e,r])=>['accountant','reviewer','courier'].includes(r)).map(([e,r])=>({em:e,role:r})).sort((a,b)=>a.role.localeCompare(b.role)||cxName(a.em).localeCompare(cxName(b.em),'ar'));
+const payEmps=()=>Object.entries((FB.roles&&FB.roles.emails)||{}).filter(([e,r])=>['cfo','accountant','reviewer','courier'].includes(r)).map(([e,r])=>({em:e,role:r})).sort((a,b)=>a.role.localeCompare(b.role)||cxName(a.em).localeCompare(cxName(b.em),'ar'));
 const payPct=()=>{const v=(PAY.emp||{}).insPct;return v===undefined||v===''?11:Number(v)};
 // Courier tips of a month, by the delivery date; a request shared with a colleague gives each one his half.
 function tipDate(s){const o=normO((s.info||{}).order),d=(Store.tasks||[]).find(t=>normO(t.order)===o&&t.type==='d');return String((d&&d.at)||(s.info||{}).start||(s.info||{}).issue||'').slice(0,10)}
@@ -1172,7 +1169,7 @@ function accChainNow(){return accChain(ACC.all||{},m=>(ACC.all[m]||{}).opsAuto==
 function accMissing(m){const inL=new Set();for(const M of Object.values(ACC.all||{}))for(const x of M.inc||[])if(x.k!=='ops')inL.add(accO(x.order));
  const out=[],seen=new Set();for(const s of Store.list){if(!LOCKED.includes(s.status))continue;const I=s.info||{},o=accO(I.order),d=String(I.start||'').slice(0,10)||I.issue||'';if(!o||seen.has(o)||inL.has(o)||d.slice(0,7)!==m)continue;seen.add(o);
   out.push({order:String(I.order).trim(),date:d,desc:[[I.make,I.model].filter(Boolean).join(' '),I.plate?'( '+I.plate+' )':'',I.renter].filter(Boolean).join(' ')})}return out.sort((a,b)=>a.date.localeCompare(b.date))}
-function renderAcc(){accLoad();$('#view').innerHTML=`<div class="hl"><h1>الحسابات<small>إيرادات ومصروفات الشركة شهر بشهر — المحاسب بيسجل، والمراجع بيراجع ويقفل الشهر</small></h1></div><div id="accT"><div class="card empty">جارٍ التحميل…</div></div>`;drawAcc()}
+function renderAcc(){accLoad();$('#view').innerHTML=`<div class="hl"><h1>الحسابات<small>إيرادات ومصروفات الشركة شهر بشهر — خاصة بالمدير المالي</small></h1></div><div id="accT"><div class="card empty">جارٍ التحميل…</div></div>`;drawAcc()}
 function drawAcc(){const el=$('#accT');if(!el)return;if(!ACC.all){el.innerHTML='<div class="card empty">جارٍ التحميل…</div>';return}
  if(ACC.err==='permission-denied'){el.innerHTML='<div class="msg e">صفحة الحسابات محتاجة تحديث قواعد الحماية في Firebase — الإعدادات ← «نسخ قواعد الحماية المحدّثة» وبعدين انشرها في Firebase.</div>';return}
  const m=accM(),M=accDoc(m),st=M.st||'open',ed=accCanEdit(M),ch=accChainNow(),C=ch[m]||{open:0,close:0,s:accSum(M,0)},opsAuto=M.opsAuto!==false,opsN=opsAuto?accOpsNet(m):0,S=accSum(M,opsN);
@@ -1442,7 +1439,7 @@ function notifCard(){const sup=('serviceWorker' in navigator)&&('PushManager' in
  <p class="hint" style="margin-top:10px">الإشعار بيظهر فورًا لو التطبيق مفتوح، وخلال ساعة لو مقفول. الإعداد ده خاص بالجهاز ده — لو بتستخدم أكتر من جهاز شغّلها على كل واحد.</p></div>`}
 /* ---------- settings ---------- */
 const SV={t:''};
-function setTabs(){const T=[];if(Store.role!=='courier'&&(isAdm()||canPage('db')))T.push(['db','قاعدة البيانات']);if(Store.db&&!window.claude)T.push(['notif','الإشعارات']);if(isAdm()){if(fbCfg()&&!window.claude&&Store.role==='admin')T.push(['users','المستخدمون']);if(Store.role==='admin'&&FB.roles)T.push(['perms','صلاحيات الصفحات']);T.push(['cour','المناديب'],['look','الشكل والتقارير'],['sys','النظام'])}return T}
+function setTabs(){const T=[];if(Store.role!=='courier'&&(isAdm()||canPage('db')))T.push(['db','قاعدة البيانات']);if(Store.db&&!window.claude)T.push(['notif','الإشعارات']);if(isAdm()){if(fbCfg()&&!window.claude&&(Store.role==='admin'||Store.role==='cfo'))T.push(['users','المستخدمون']);if((Store.role==='admin'||Store.role==='cfo')&&FB.roles)T.push(['perms','صلاحيات الصفحات']);T.push(['cour','المناديب'],['look','الشكل والتقارير'],['sys','النظام'])}return T}
 function renderSettings(){const T=setTabs();if(!T.length){view=Store.role==='courier'?'courier':'register';return render()}if(!T.some(([k])=>k===SV.t))SV.t=T[0][0];
  {const sn=$('#subNav');if(sn){sn.innerHTML=T.map(([k,l])=>`<button class="${SV.t===k?'on':''}" data-act="svt" data-k="${k}">${l}</button>`).join('');sn.style.display=''}}
  const sec={cour:()=>`<div class="card"><label class="ntog"><span><b>رفع صورة العداد من الصور</b><small>${SET.galleryOdo===false?'مقفول — المندوب يصوّر العداد بالكاميرا بس':'مسموح — المندوب يقدر يختار صورة العداد من معرض الصور'}</small></span><input type="checkbox" data-act="galtog"${SET.galleryOdo===false?'':' checked'}><i></i></label><p class="hint" style="margin-top:10px">شغّله مؤقتًا لما المناديب يسجّلوا ريكوستات قديمة، واقفله بعدها عشان صور العداد تبقى متصورة وقت الريكوست. التغيير بيظهر عند المندوب أول ما يفتح التطبيق تاني.</p></div>`,notif:()=>notifCard(),db:()=>dirCard(),users:()=>fbCard('users'),perms:()=>permCard(),look:()=>` <div class="card"><h2>شعار Innvii الرسمي</h2><p class="hint">ارفع الشعار الرسمي (PNG بخلفية شفافة أو بيضاء). يظهر في رأس التقرير. لا يبتكر النظام شعارًا بديلًا؛ بدون شعار يُكتب اسم Innvii نصًا.</p>
@@ -1631,7 +1628,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   try{if(pw){const sec=firebase.apps.find(x=>x.name==='sec')||firebase.initializeApp(fbCfg(),'sec');try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(x){if(!/email-already-in-use/.test(x.code||''))throw x}try{await sec.auth().signOut()}catch(x){}}
    const r2=clone(FB.roles);r2.emails=r2.emails||{};r2.emails[em]=rl;{const nm=(($('#uN')||{}).value||'').trim();if(nm){r2.names=r2.names||{};r2.names[em]=nm}const ph=(($('#uT')||{}).value||'').trim();if(ph){r2.phones=r2.phones||{};r2.phones[em]=ph}}await FB.db.doc('config/roles').set(r2);FB.roles=r2;toast('تمت إضافة '+em);renderSettings()}catch(x){toast(authErr(x))}return}
  if(a==='uedit'){const old=b.dataset.e,R=FB.roles||{},rl0=(R.emails||{})[old],nm0=(R.names||{})[old]||'',ph0=(R.phones||{})[old]||'';
-  modal(`<h3 style="margin-top:0">تعديل المستخدم</h3><div class="fs"><div class="f"><label for="ueE">البريد الإلكتروني</label><input id="ueE" type="email" dir="ltr" value="${esc(old)}"></div><div class="f"><label for="ueN">اسم الموظف</label><input id="ueN" value="${esc(nm0)}"></div><div class="f"><label for="ueT">رقم الموبايل (واتساب)</label><input id="ueT" type="tel" dir="ltr" value="${esc(ph0)}"></div><div class="f"><label for="ueR">الصلاحية</label><select id="ueR">${['accountant','reviewer','courier'].map(k=>`<option value="${k}"${k===rl0?' selected':''}>${ROLE[k]}</option>`).join('')}</select></div><div class="f"><label for="ueP">كلمة مرور للبريد الجديد</label><input id="ueP" type="text" dir="ltr" placeholder="مطلوبة فقط لو غيّرت البريد"></div></div><p class="hint">لو غيّرت البريد: يُنشأ حساب دخول بالبريد الجديد وكلمة المرور دي، ويتنقل له الاسم والصلاحية${rl0==='courier'?' وكل حركات العهدة':''}، والبريد القديم يتشال من النظام.</p><div class="bar"><button class="btn y" id="ueOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
+  modal(`<h3 style="margin-top:0">تعديل المستخدم</h3><div class="fs"><div class="f"><label for="ueE">البريد الإلكتروني</label><input id="ueE" type="email" dir="ltr" value="${esc(old)}"></div><div class="f"><label for="ueN">اسم الموظف</label><input id="ueN" value="${esc(nm0)}"></div><div class="f"><label for="ueT">رقم الموبايل (واتساب)</label><input id="ueT" type="tel" dir="ltr" value="${esc(ph0)}"></div><div class="f"><label for="ueR">الصلاحية</label><select id="ueR">${['accountant','reviewer','cfo','courier'].map(k=>`<option value="${k}"${k===rl0?' selected':''}>${ROLE[k]}</option>`).join('')}</select></div><div class="f"><label for="ueP">كلمة مرور للبريد الجديد</label><input id="ueP" type="text" dir="ltr" placeholder="مطلوبة فقط لو غيّرت البريد"></div></div><p class="hint">لو غيّرت البريد: يُنشأ حساب دخول بالبريد الجديد وكلمة المرور دي، ويتنقل له الاسم والصلاحية${rl0==='courier'?' وكل حركات العهدة':''}، والبريد القديم يتشال من النظام.</p><div class="bar"><button class="btn y" id="ueOk">حفظ</button><button class="btn g" data-act="close">إلغاء</button></div>`);
   $('#ueOk').onclick=async()=>{const em=$('#ueE').value.trim().toLowerCase(),nm=$('#ueN').value.trim(),ph=$('#ueT').value.trim(),rl=$('#ueR').value,pw=$('#ueP').value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('اكتب بريدًا صحيحًا');return}if(em===String(R.admin||'').toLowerCase()){toast('ده بريد المسؤول');return}if(em!==old&&(R.emails||{})[em]){toast('البريد ده مضاف بالفعل');return}
    const ch=em!==old;if(ch&&pw&&pw.length<6){toast('كلمة المرور 6 أحرف على الأقل');return}
    $('#ueOk').disabled=true;try{if(ch&&pw){const sec=firebase.apps.find(x=>x.name==='sec')||firebase.initializeApp(fbCfg(),'sec');try{await sec.auth().createUserWithEmailAndPassword(em,pw)}catch(x){if(!/email-already-in-use/.test(x.code||''))throw x}try{await sec.auth().signOut()}catch(x){}}

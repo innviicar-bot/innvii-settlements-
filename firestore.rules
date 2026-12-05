@@ -6,25 +6,21 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && em() == 'innviicar@gmail.com'; }
     function rolesDoc() { return get(/databases/$(database)/documents/config/roles).data; }
     function role() { return isAdmin() ? 'admin' : ((exists(/databases/$(database)/documents/config/roles) && em() in rolesDoc().emails) ? rolesDoc().emails[em()] : 'none'); }
-    function staff() { return signedIn() && role() in ['admin', 'reviewer', 'accountant']; }
-    function anyMember() { return signedIn() && role() in ['admin', 'reviewer', 'accountant', 'courier']; }
-    function reviewer() { return signedIn() && role() in ['admin', 'reviewer']; }
+    function staff() { return signedIn() && role() in ['admin', 'cfo', 'reviewer', 'accountant']; }
+    function anyMember() { return signedIn() && role() in ['admin', 'cfo', 'reviewer', 'accountant', 'courier']; }
+    function reviewer() { return signedIn() && role() in ['admin', 'cfo', 'reviewer']; }
+    function finance() { return signedIn() && role() in ['admin', 'cfo']; }
     function courier() { return signedIn() && role() == 'courier'; }
     function locked(st) { return st in ['approved', 'sent', 'await_refund', 'refunded', 'await_payment', 'paid', 'closed']; }
-    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if isAdmin(); }
-    match /config/settings { allow read: if anyMember(); allow write: if isAdmin(); }
+    match /config/roles { allow read: if anyMember() || isAdmin(); allow write: if finance(); }
+    match /config/settings { allow read: if anyMember(); allow write: if finance(); }
     match /jobs/{id} { allow read, write: if anyMember(); }
     match /attachments/{id} { allow read, write: if staff(); }
     match /ops/{id} { allow read, write: if staff(); }
     match /config/push { allow read: if anyMember(); allow write: if false; }
     match /config/targets { allow read: if anyMember(); allow write: if reviewer(); }
     match /pay/{id} { allow read, write: if reviewer(); }
-    match /acc/{id} {
-      allow read: if staff();
-      allow create: if reviewer() || (staff() && request.resource.data.get('st', 'open') in ['open', 'review']);
-      allow update: if reviewer() || (staff() && resource.data.get('st', 'open') == 'open' && request.resource.data.get('st', 'open') in ['open', 'review']);
-      allow delete: if reviewer();
-    }
+    match /acc/{id} { allow read, write: if finance(); }
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();
