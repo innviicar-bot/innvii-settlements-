@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('/*CALC-START*/'), src.indexOf('/*CALC-END*/'));
 const L = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther',
-  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND};')(
+  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo};')(
   () => [], x => 0, { owner: {} }, o => o && o.order, () => 0, () => []);
 
 const mk = f => { const s = L.blank(); s.info.order = 'T-1'; s.info.renter = 'اختبار'; s.info.deposit = '20000'; f(s); return s; };
@@ -139,4 +139,15 @@ test('transfer method shows in the renter statement in the chosen language', () 
   const s = mk(x => { x.info.deposit = '5000'; x.status = 'refunded'; x.transfer = { date: '2026-12-05', method: 'تحويل بنكي' }; });
   assert.ok(L.reportHTML(s, 'en').includes('Bank transfer'));
   assert.ok(L.reportHTML(s, 'ar').includes('تحويل بنكي'));
+});
+
+test('job order PDF: fields are read from their label positions (booking 4577)', () => {
+  const J = {"W": 595, "items": [{"s": "Job Order", "x": 30, "y": 139, "h": 23}, {"s": "OWNER INFORMATION", "x": 82, "y": 188, "h": 12}, {"s": "FULL", "x": 59, "y": 227, "h": 8}, {"s": "NAME", "x": 83, "y": 227, "h": 8}, {"s": "Yomna Mohamed", "x": 59, "y": 243, "h": 11}, {"s": "MOBILE", "x": 315, "y": 227, "h": 8}, {"s": "NUMBER", "x": 349, "y": 227, "h": 8}, {"s": "(+ 20) 1068105094", "x": 315, "y": 243, "h": 11}, {"s": "RENTER INFORMATION", "x": 82, "y": 313, "h": 12}, {"s": "FULL", "x": 59, "y": 351, "h": 8}, {"s": "NAME", "x": 83, "y": 351, "h": 8}, {"s": "ﻋﻤﺮ ﻋﺼﺎم ﻋﺒﺪاﻟﻌﺰﻳﺰ ﻋﺮام", "x": 59, "y": 368, "h": 11}, {"s": "MOBILE", "x": 315, "y": 351, "h": 8}, {"s": "NUMBER", "x": 349, "y": 351, "h": 8}, {"s": "(+ 971) 503382360", "x": 315, "y": 368, "h": 11}, {"s": "VEHICLE INFORMATION", "x": 82, "y": 437, "h": 12}, {"s": "VEHICLE", "x": 59, "y": 475, "h": 8}, {"s": "MODEL", "x": 98, "y": 475, "h": 8}, {"s": "Chery Arrizo 5 2025", "x": 59, "y": 492, "h": 11}, {"s": "COLOR", "x": 315, "y": 475, "h": 8}, {"s": "dark Blue", "x": 315, "y": 492, "h": 11}, {"s": "LICENSE", "x": 52, "y": 536, "h": 8}, {"s": "PLATE", "x": 90, "y": 536, "h": 8}, {"s": "NUMBER", "x": 119, "y": 536, "h": 8}, {"s": "ك ب ج 3718", "x": 493, "y": 553, "h": 11}, {"s": "TRIP DETAILS", "x": 82, "y": 622, "h": 12}, {"s": "TRIP", "x": 59, "y": 660, "h": 8}, {"s": "START", "x": 82, "y": 660, "h": 8}, {"s": "DATE", "x": 111, "y": 660, "h": 8}, {"s": "&", "x": 137, "y": 660, "h": 8}, {"s": "TIME", "x": 147, "y": 660, "h": 8}, {"s": "10/12/2026 02:30 PM", "x": 59, "y": 677, "h": 11}, {"s": "TRIP", "x": 315, "y": 660, "h": 8}, {"s": "END", "x": 337, "y": 660, "h": 8}, {"s": "DATE", "x": 358, "y": 660, "h": 8}, {"s": "&", "x": 384, "y": 660, "h": 8}, {"s": "TIME", "x": 394, "y": 660, "h": 8}, {"s": "18/12/2026 02:30 PM", "x": 315, "y": 677, "h": 11}, {"s": "PICKUP", "x": 59, "y": 714, "h": 8}, {"s": "LOCATION", "x": 92, "y": 714, "h": 8}, {"s": "Cairo international airport, Cairo", "x": 59, "y": 730, "h": 11}, {"s": "DROP-OFF", "x": 315, "y": 714, "h": 8}, {"s": "LOCATION", "x": 360, "y": 714, "h": 8}, {"s": "Al-Sharqia Governorate, Al-Sharqia", "x": 315, "y": 730, "h": 11}, {"s": "Governorate", "x": 315, "y": 744, "h": 11}]};
+  const r = L.parseJob(J.items, J.W);
+  assert.equal(r.owner, 'Yomna Mohamed'); assert.equal(r.ownerPhone, '+201068105094');
+  assert.equal(r.renter, 'عمر عصام عبدالعزيز عرام'); assert.equal(r.renterPhone, '+971503382360');
+  assert.equal(r.car, 'Chery Arrizo 5 2025'); assert.equal(r.color, 'dark Blue'); assert.equal(r.plate, 'ك ب ج 3718');
+  assert.equal(r.start, '2026-12-10T14:30'); assert.equal(r.end, '2026-12-18T14:30');
+  assert.equal(r.from, 'Cairo international airport, Cairo'); assert.equal(r.to, 'Al-Sharqia Governorate, Al-Sharqia Governorate');
+  assert.equal(L.jobOrderNo('pickup-invoice-4577.pdf'), '4577');
 });

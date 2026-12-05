@@ -1,5 +1,5 @@
 // Hourly: sends push notifications for the delivery/pickup schedule (Firestore collection "tasks").
-//  - when a request is assigned to a courier
+//  - when a request is assigned to a courier, and to the previous courier when it is taken from them
 //  - 24 hours before it (delivery and pickup are separate tasks, so each gets its own reminder)
 //  - to staff when a courier completes a request; to the courier when staff return it for changes
 //  - to staff, if a request has no courier 24 hours before its slot
@@ -71,6 +71,12 @@ for (const doc of tasksSnap.docs) {
   const t = doc.data();
   if (t.status === 'done') continue;
   const at = cairoToUtc(t.at); if (!at) continue;
+  if (t.prevCourier && t.prevCourier !== t.courier && !(t.sent || {}).pulled) {
+    // The request was taken from this courier (given to another one or left unassigned).
+    await push(t.prevCourier, { title: '↩️ ريكوست اتسحب منك', body: `${TYPE[t.type] || ''} — حجز ${t.order}${t.renter ? ' (' + t.renter + ')' : ''}\n${dayName(at)} الساعة ${timeStr(at)} — مش محتاج تروحه`, tag: `${doc.id}-pulled` });
+    t.sent = { ...(t.sent || {}), pulled: now };
+    if (!DRY) await doc.ref.update({ sent: t.sent });
+  }
   if (!t.courier) {
     // No courier yet: warn staff once when the slot is less than 24 hours away.
     const s0 = t.sent || {};
