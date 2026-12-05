@@ -1,5 +1,6 @@
 // Hourly: sends push notifications for the delivery/pickup schedule (Firestore collection "tasks").
 //  - when a request is assigned to a courier, and to the previous courier when it is taken from them
+//  - when a courier transfers a request to a colleague (or the colleague cancels the transfer): the courier and staff
 //  - 24 hours before it (delivery and pickup are separate tasks, so each gets its own reminder)
 //  - to staff when a courier completes a request; to the courier when staff return it for changes
 //  - to staff, if a request has no courier 24 hours before its slot
@@ -91,7 +92,17 @@ for (const doc of tasksSnap.docs) {
   const tag = id => `${doc.id}-${id}`;
 
   if (!s.assign) {
-    if (left > -3 * H) await push(t.courier, { title: 'ريكوست جديد ليك 🚗', body: `${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('assign') });
+    const nm = e => names[e] || String(e || '').split('@')[0], gtag = `${t.grp || doc.id}-xf-${(t.xf || t.xfBack || {}).at || ''}`;
+    if (t.xfBack) {
+      // A colleague cancelled the transfer: the request is back with this courier.
+      if (left > -3 * H) await push(t.courier, { title: '↩️ ريكوست رجعلك', body: `${nm(t.xfBack.by)} لغى التحويل — ${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('assign') });
+      for (const e of staff) await push(e, { title: 'إلغاء تحويل ريكوست', body: `${nm(t.xfBack.by)} رجّع حجز ${t.order} لـ ${nm(t.courier)}`, tag: gtag });
+    } else if (t.xf) {
+      // A colleague transferred the request (whole, or the pickup to complete it).
+      const kind = t.xf.k === 'part' ? 'لإكماله (الاستلام من المستأجر)' : 'بالكامل';
+      if (left > -3 * H) await push(t.courier, { title: '🔁 ريكوست محول ليك من زميل', body: `${nm(t.xf.from)} حوّلك ${what} ${kind}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('assign') });
+      for (const e of staff) await push(e, { title: 'تحويل ريكوست بين المناديب', body: `${nm(t.xf.from)} حوّل حجز ${t.order} ${kind} لـ ${nm(t.courier)}`, tag: gtag });
+    } else if (left > -3 * H) await push(t.courier, { title: 'ريكوست جديد ليك 🚗', body: `${what}\n${dayName(at)} الساعة ${timeStr(at)}${where}`, tag: tag('assign') });
     s.assign = now;
     if (left <= 24 * H) s.d1 = now;
   }

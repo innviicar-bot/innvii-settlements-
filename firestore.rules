@@ -20,7 +20,7 @@ service cloud.firestore {
     match /tasks/{id} {
       allow read: if staff() || (courier() && resource.data.courier == em());
       allow create, delete: if staff();
-      allow update: if staff() || (courier() && resource.data.courier == em() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
+      allow update: if staff() || (courier() && resource.data.courier == em() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']) || (request.resource.data.courier is string && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['courier', 'xf', 'xfBack', 'prevCourier', 'sent', 'updated', 'status', 'doneAt']))));
     }
     match /dir/{id} {
       allow read, create, update: if anyMember();

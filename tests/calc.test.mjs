@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const block = src.slice(src.indexOf('/*CALC-START*/'), src.indexOf('/*CALC-END*/'));
 const L = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther',
-  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo};')(
+  block + '; return {calc, blank, ownerCalc, reportHTML, waText, fmt, P, RND, parseJob, jobOrderNo, tipShares};')(
   () => [], x => 0, { owner: {} }, o => o && o.order, () => 0, () => []);
 
 const mk = f => { const s = L.blank(); s.info.order = 'T-1'; s.info.renter = 'اختبار'; s.info.deposit = '20000'; f(s); return s; };
@@ -150,4 +150,12 @@ test('job order PDF: fields are read from their label positions (booking 4577)',
   assert.equal(r.start, '2026-12-10T14:30'); assert.equal(r.end, '2026-12-18T14:30');
   assert.equal(r.from, 'Cairo international airport, Cairo'); assert.equal(r.to, 'Al-Sharqia Governorate, Al-Sharqia Governorate');
   assert.equal(L.jobOrderNo('pickup-invoice-4577.pdf'), '4577');
+});
+
+test('courier tip: full to one courier, split in half when transferred to complete', () => {
+  assert.deepEqual(L.tipShares(L.P(300), false), [L.P(300)]);
+  assert.deepEqual(L.tipShares(L.P(300), true), [L.P(150), L.P(150)]);
+  const odd = L.tipShares(L.P(301), true);
+  assert.equal(odd[0] + odd[1], L.P(301));
+  assert.ok(odd.every(x => x % 100 === 0));
 });
