@@ -159,3 +159,14 @@ test('courier tip: full to one courier, split in half when transferred to comple
   assert.equal(odd[0] + odd[1], L.P(301));
   assert.ok(odd.every(x => x % 100 === 0));
 });
+
+test('owner dues: courier transport for delivery and pickup is deducted', () => {
+  const ents = [{ cat: 'transD', amount: '120' }, { cat: 'transP', amount: '80' }];
+  const CXC = { owner: { transD: 'مواصلات تسليم', transP: 'مواصلات استلام' } };
+  const M = new Function('cxFor', 'cxAmt', 'CXC', 'oOrder', 'cxCell', 'cxOther', block + '; return {calc, blank, ownerCalc};')(
+    (o, side) => side === 'owner' ? ents : [], e => Math.round(Number(e.amount) * 100), CXC, o => o && o.order, () => 0, () => []);
+  const s = M.blank(); s.info.order = 'T-9'; s.info.deposit = '1000';
+  const o = M.ownerCalc(s, M.calc(s), { comm: '20', owner: 'مالك' });
+  assert.equal(o.cx, EGP(200)); assert.equal(o.tot, -EGP(200));
+  assert.ok(o.rows.some(r => r.ar.includes('مواصلات تسليم')) && o.rows.some(r => r.ar.includes('مواصلات استلام')));
+});
