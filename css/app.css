@@ -239,3 +239,13 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .repx{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px}
 .sh-att{margin-top:12px}
 .sh-att-h{font-weight:700;font-size:13px;border-inline-start:4px solid var(--y);padding-inline-start:8px;margin-bottom:6px}
+
+.ntog{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:52px}
+.ntog span{flex:1;display:flex;flex-direction:column}
+.ntog small{color:var(--mut);font-size:13px}
+.ntog input{position:absolute;opacity:0;width:1px;height:1px}
+.ntog i{flex:none;width:52px;height:30px;border-radius:999px;background:#ddd;position:relative;transition:background .2s}
+.ntog i::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .2s}
+.ntog input:checked+i{background:var(--y)}
+.ntog input:checked+i::after{inset-inline-start:25px}
+.ntog input:focus-visible+i{outline:2px solid #111;outline-offset:2px}
