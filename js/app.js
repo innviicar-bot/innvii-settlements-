@@ -278,6 +278,8 @@ const payCalc=e=>{const g=x=>RND(P(x)),L=[],add=(k,ar,v,sign,d)=>{if(v)L.push({k
 const ACAT=[['rent','إيجار ومرافق'],['tech','سيرفرات واشتراكات تقنية'],['ads','إعلانات وتسويق'],['sal','مرتبات ومكافآت'],['ins','تأمينات وضرائب'],['dev','تطوير البرنامج والتصميم'],['fees','أتعاب مهنية'],['office','مكتب وصيانة وأدوات'],['cust','تسوية عهد'],['refund','فروق تسويات ومردودات'],['adv','سلف للموظفين'],['other','مصروفات أخرى']];
 const AKIND=[['rent','إيراد حجز'],['cancel','رسوم إلغاء'],['ops','صافي التسليم والاستلام'],['other','إيراد آخر']];
 const ACAT_KW=[['adv',/سلف/],['cust',/عهد/],['refund',/فرق|رد |مردود|مخالفة لم/],['ins',/تامين|تأمين|ضريب/],['fees',/محاسب|اتعاب|أتعاب|محامى|محامي|سجل تجار/],['sal',/مرتب|مكاف|حوافز|عيدي|اكرامي|إكرامي/],['ads',/اعلان|إعلان|يلوبيدج|فيسبوك|جوجل|يافط|تسويق|بوب اب|فيديو/],['tech',/سيرفر|server|cpan|ultra|ssl|gpt|كلوود|كلاوود|متريكس|cloud|claude|اشتراك|scan/i],['dev',/تطوير|باك اند|back ?end|ui|ux|تصميم|تعديلات/i],['rent',/ايجار|إيجار|كهرب|انترنت|إنترنت|موبيل|تليفون|دش|جراج|باكية|حارس|فاتور/],['office',/صيان|طابع|printer|مكتب|بوفي|مناديل|مروح|كاميرا|راك|تصليح|شراء|نظاف/i]];
+// Expense items exactly as written in the company's Excel ledger (ايرادات ومصروفات شركه انفى 2026), in the same order.
+const AITEMS=["ايجار الشركة", "تجديد السيرفر", "تجديد ال cpanal", "ultra msg", "شحن كهرباء", "شحن انترنت", "سداد فواتير موبيل", "اعلانات فيسبوك", "إعلانات جوجل", "فاتورة call center", "تامينات اجتماعية", "تسوية عهدة ريهام", "عقد صيانة متريكس كلاوود", "باكية جراج", "سلفة لابراهيم", "سلفة لمحمود", "مرتب مدير الشركة", "مرتب ريهام", "مرتب هاجر", "باقى مرتب محمود", "مرتب مصطفى", "باقى مرتب ابرهيم", "مرتب عاملة النظافة", "مرتب عبد الله", "صيانة printer", "اشتراك شات gpt", "مرتب تامر", "باقى مرتب مصطفى"];
 const accGuess=d=>{d=String(d||'');for(const[k,re] of ACAT_KW)if(re.test(d))return k;return'other'};
 const accO=v=>String(v??'').replace(/[\s#]/g,'').toUpperCase();
 const accNorm=d=>String(d||'').replace(/\(.*?\)/g,'').replace(/[\d٠-٩.,]+/g,'').replace(/باقى|باقي|دفعه|دفعة|أخيرة|اخيرة|لمدة|سنة/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
@@ -1196,11 +1198,11 @@ function drawAcc(){const el=$('#accT');if(!el)return;if(!ACC.all){el.innerHTML='
  ${ed?`<div class="bar"><button class="btn sm g" data-act="lgadd" data-s="inc">+ إيراد</button></div>`:''}</div>`;
  // expenses
  const exp=M.exp||[];
- h+=`<div class="card"><h2 style="margin-top:0">المصروفات</h2><div class="scroll"><table class="t stack atab"><thead><tr><th>البند</th><th>التصنيف</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>
- ${exp.map((x,i)=>`<tr${x.cat==='adv'?' class="b"':''}><td data-l="البند" class="wide">${inp('ae',i,'desc',x.desc,' placeholder="مثال: إيجار الشركة"')}</td><td data-l="التصنيف"><select data-ae="${i}" data-k="cat"${ed?'':' disabled'}>${ACAT.map(([k,l])=>`<option value="${k}"${(x.cat||'other')===k?' selected':''}>${l}</option>`).join('')}</select></td><td data-l="المبلغ">${inp('ae',i,'amount',x.amount,' type="number" inputmode="numeric" min="0"')}</td><td>${ed?`<button class="x" data-act="lgrm" data-s="exp" data-i="${i}" aria-label="حذف السطر">×</button>`:''}</td></tr>`).join('')}
+ h+=`<div class="card"><h2 style="margin-top:0">المصروفات</h2><div class="scroll"><table class="t stack atab"><thead><tr><th>البند</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>
+ ${exp.map((x,i)=>`<tr${x.cat==='adv'?' class="b"':''}><td data-l="البند" class="wide">${(()=>{const d=String(x.desc||'').trim(),inL=AITEMS.includes(d),oth=!inL&&(d||x.oth);return`<select data-ae="${i}" data-k="item"${ed?'':' disabled'}><option value="" disabled${!inL&&!oth?' selected':''}>— اختار البند —</option>${AITEMS.map(t=>`<option value="${esc(t)}"${t===d?' selected':''}>${esc(t)}</option>`).join('')}<option value="__oth"${oth?' selected':''}>بند آخر (اكتبه)</option></select>${oth?`<div style="margin-top:6px">${inp('ae',i,'desc',x.desc,' placeholder="اكتب البند"')}</div>`:''}`})()}</td><td data-l="المبلغ">${inp('ae',i,'amount',x.amount,' type="number" inputmode="numeric" min="0"')}</td><td>${ed?`<button class="x" data-act="lgrm" data-s="exp" data-i="${i}" aria-label="حذف السطر">×</button>`:''}</td></tr>`).join('')}
  </tbody></table></div>${exp.length?'':'<p class="hint">مفيش مصروفات متسجلة.</p>'}
  ${ed?`<div class="bar"><button class="btn sm g" data-act="lgadd" data-s="exp">+ مصروف</button></div>`:''}
- <p class="hint">السلف بتطلع من الخزنة بس مش مصروف — بتتخصم من مرتب الموظف (المرتبات ← خصم الشهر). التصنيف بيتختار لوحده من اسم البند وتقدر تغيّره.</p></div>`;
+ <p class="hint">السلف بتطلع من الخزنة بس مش مصروف — بتتخصم من مرتب الموظف (المرتبات ← خصم الشهر). البنود زي ملف الإكسيل بالظبط، ولو البند مش في القايمة اختار «بند آخر» واكتبه.</p></div>`;
  // by category
  const cats=ACAT.filter(([k])=>S.by[k]);
  if(cats.length)h+=`<div class="card"><h2 style="margin-top:0">المصروفات حسب التصنيف</h2><table class="t"><tbody>${cats.map(([k,l])=>`<tr><td>${l}${k==='adv'?' <span class="hint">(مش ضمن المصروفات)</span>':''}</td><td class="n" dir="ltr">${fmt(S.by[k])}</td><td class="n hint">${k!=='adv'&&S.exp?Math.round(S.by[k]/S.exp*100)+'%':''}</td></tr>`).join('')}${S.income&&S.by.ads?`<tr><td colspan="3" class="hint">الإعلانات = ${Math.round(S.by.ads/S.income*100)}% من الإيراد</td></tr>`:''}</tbody></table></div>`;
@@ -1231,7 +1233,9 @@ async function accAct(a,b){const m=accM(),M=accDoc(m);
 function accInput(el){const m=accM(),M=accDoc(m);if(!accCanEdit(M))return false;
  if(el.id==='accob'){if(el.value==='')delete M.ob;else M.ob=el.value;accSaveSoon(m);return true}
  const ai=el.dataset.ai,ae=el.dataset.ae;if(ai===undefined&&ae===undefined)return false;
- const L=ai!==undefined?M.inc:M.exp,x=L&&L[+(ai??ae)];if(!x)return true;x[el.dataset.k]=el.value;
+ const L=ai!==undefined?M.inc:M.exp,x=L&&L[+(ai??ae)];if(!x)return true;
+ if(ae!==undefined&&el.dataset.k==='item'){if(el.value==='__oth'){x.oth=true;if(AITEMS.includes(String(x.desc||'').trim()))x.desc=''}else{x.desc=el.value;delete x.oth}x.cat=accGuess(x.desc);delete x.catSet;accSaveSoon(m);accRedraw();return true}
+ x[el.dataset.k]=el.value;
  if(ae!==undefined&&el.dataset.k==='desc'&&!x.catSet){const g=accGuess(el.value);if(g!==x.cat){x.cat=g;const s=document.querySelector(`select[data-ae="${ae}"][data-k="cat"]`);if(s)s.value=g}}
  if(ae!==undefined&&el.dataset.k==='cat')x.catSet=true;
  accSaveSoon(m);return true}
