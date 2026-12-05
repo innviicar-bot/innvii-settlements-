@@ -986,14 +986,14 @@ function cxTot(){const el=$('#cxTot');if(!el)return;const c=cxCalc(),b=cxBal(Sto
 // Job order data for a booking (from the delivery schedule): shown to the courier in the request and used to pre-fill the settlement.
 function jobOf(order){const o=normO(order);if(!o)return null;const L=(Store.tasks||[]).filter(t=>normO(t.order)===o);if(!L.length)return null;const d=L.find(t=>t.type==='d'),p=L.find(t=>t.type==='p');
  return Object.assign({},...L.map(t=>t.info||{}),{renter:(L.find(t=>t.renter)||{}).renter||'',dAt:d&&d.at||'',pAt:p&&p.at||'',dPlace:d&&d.place||'',pPlace:p&&p.place||'',dCour:d&&d.courier||'',pCour:p&&p.courier||''})}
-const jobWhen=v=>{if(!v)return'';const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);if(!m)return esc(v);let h=+m[4];const ap=h>=12?'م':'ص';h=h%12||12;return`${m[3]}/${m[2]}/${m[1]} — ${h}:${m[5]} ${ap}`};
-function jobCard(J,title){if(!J)return'';const row=(l,v)=>v?`<div class="jr"><span>${l}</span><b>${v}</b></div>`:'';
- return`<div class="jobc"><div class="jobc-h">📄 ${title||'بيانات أمر الشغل'}</div>
- ${row('المستأجر',esc(J.renter||''))}${J.renterPhone?`<div class="jr"><span>رقم المستأجر</span>${phoneChip(J.renterPhone)}</div>`:''}
- ${row('السيارة',esc([J.car,J.color].filter(Boolean).join(' · ')))}${row('اللوحة',J.plate?`<bdi>${esc(J.plate)}</bdi>`:'')}
- ${row('المالك',esc(J.owner||''))}${J.ownerPhone?`<div class="jr"><span>رقم المالك</span>${phoneChip(J.ownerPhone)}</div>`:''}
- ${J.dAt||J.dPlace?`<div class="jr"><span>🚗 التسليم للمستأجر</span><b>${jobWhen(J.dAt)}${J.dPlace?'<br>📍 '+esc(J.dPlace):''}</b></div>`:''}
- ${J.pAt||J.pPlace?`<div class="jr"><span>🔑 الاستلام من المستأجر</span><b>${jobWhen(J.pAt)}${J.pPlace?'<br>📍 '+esc(J.pPlace):''}</b></div>`:''}</div>`}
+const jobWhen=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v||'');if(!m)return esc(v||'');let h=+m[4];const ap=h>=12?'PM':'AM';h=h%12||12;return`${m[3]}/${m[2]}/${m[1]} ${String(h).padStart(2,'0')}:${m[5]} ${ap}`};
+// Shown exactly like the job order: same sections, labels and values as written (no translation).
+function jobCard(J){if(!J)return'';const f=(l,v)=>v?`<div class="jr"><span>${l}</span><b>${v}</b></div>`:'',sec=(h,b)=>b.replace(/\s/g,'')?`<div class="jobs"><div class="jobs-h">${h}</div>${b}</div>`:'',ph=v=>v?`<a class="jph" href="${waUrl(waNum(v))}" target="_blank" rel="noopener"><bdi dir="ltr">${esc(v)}</bdi> <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#1f8f4e" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.1-.7-2.6-1-4.3-3.7-4.4-3.9-.1-.2-1-1.4-1-2.7s.7-1.9.9-2.2c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.2 1.3z"/></svg></a>`:'';
+ return`<div class="jobc" dir="ltr"><div class="jobc-h">Job <span style="color:#c9a000">Order</span></div>
+ ${sec('OWNER INFORMATION',f('FULL NAME',`<bdi>${esc(J.owner||'')}</bdi>`.replace('<bdi></bdi>',''))+f('MOBILE NUMBER',ph(J.ownerPhone)))}
+ ${sec('RENTER INFORMATION',f('FULL NAME',J.renter?`<bdi>${esc(J.renter)}</bdi>`:'')+f('MOBILE NUMBER',ph(J.renterPhone)))}
+ ${sec('VEHICLE INFORMATION',f('VEHICLE MODEL',esc(J.car||''))+f('COLOR',esc(J.color||''))+f('LICENSE PLATE NUMBER',J.plate?`<bdi>${esc(J.plate)}</bdi>`:''))}
+ ${sec('TRIP DETAILS',f('TRIP START DATE &amp; TIME',jobWhen(J.dAt))+f('TRIP END DATE &amp; TIME',jobWhen(J.pAt))+f('PICKUP LOCATION',esc(J.dPlace||''))+f('DROP-OFF LOCATION',esc(J.pPlace||'')))}</div>`}
 // Fill empty settlement fields from the job order of the booking.
 function jobFill(t,order){const J=jobOf(order);if(!J)return 0;let n=0;const put=(o,k,v)=>{if(v&&!String(o[k]??'').trim()){o[k]=v;n++}};
  put(t.info,'renter',J.renter);put(t.info,'phone',J.renterPhone);if(J.car){const w=String(J.car).trim().split(/\s+/);put(t.info,'make',w[0]);put(t.info,'model',w.slice(1).join(' '))}put(t.info,'plate',J.plate);
