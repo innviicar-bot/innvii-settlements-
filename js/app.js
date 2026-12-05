@@ -26,7 +26,7 @@ const K={tip:['إكرامية المندوب','Courier tip'],wash:['غسيل و�
 const ORDER=['wash','fine','km','fuel','delay','tip','parking','damage','excess','repair','accx','down','other'];
 const CR={over:['مبالغ زائدة سبق سدادها','Overpaid amount'],refund:['مبالغ مستحقة الرد','Refundable amount'],comp:['تعويض معتمد','Approved compensation'],prior:['تسوية مالية سابقة','Prior settlement adjustment'],other:['مبلغ مستحق للمستأجر','Amount due to renter']};
 const NETL={refund:['صافي المبلغ المستحق الرد للمستأجر','Net amount refundable to the renter'],pay:['صافي المبلغ المستحق السداد من المستأجر','Net amount payable by the renter'],even:['تمت التسوية دون وجود مبالغ مالية مستحقة لأي طرف','Settled with no amounts due to either party']};
-const ST={draft:['مسودة','Draft'],review:['بانتظار المراجعة','Awaiting review'],returned:['مرتجعة للتعديل','Returned for changes'],approved:['معتمدة','Approved'],sent:['تم إرسالها للمستأجر','Sent to renter'],await_refund:['في انتظار رد مبلغ التأمين','Awaiting deposit refund'],refunded:['تم رد المبلغ','Refunded'],await_payment:['في انتظار سداد المستأجر','Awaiting renter payment'],paid:['تم السداد','Paid'],closed:['مغلقة','Closed']};
+const ST={draft:['مسودة','Draft'],review:['بانتظار المراجعة','Awaiting review'],returned:['مرتجعة للتعديل','Returned for changes'],approved:['معتمدة','Approved'],sent:['تم إرسالها للمستأجر','Sent to renter'],await_refund:['في انتظار رد مبلغ التأمين','Awaiting deposit refund'],refunded:['مكتملة','Completed'],await_payment:['في انتظار سداد المستأجر','Awaiting renter payment'],paid:['مكتملة','Completed'],closed:['مغلقة','Closed']};
 const LOCKED=['approved','sent','await_refund','refunded','await_payment','paid','closed'];
 const DOWN_CAP=14;
 let SET={logo:'',color:'#FFC800'},ATT={};
