@@ -585,6 +585,14 @@ function step3(){const r=calc(S),lk=isLocked();
 const trMissing=s=>{const t=s.transfer||{},m=[];if(!t.date)m.push('تاريخ التحويل');if(!String(t.method||'').trim())m.push('طريقة التحويل');if(!t.receipt)m.push('إيصال التحويل');return m};
 function autoTr(){if(!LOCKED.includes(S.status))return false;const r=calc(S);if(r.state!=='refund'&&r.state!=='pay')return false;const done=!trMissing(S).length,fin=r.state==='refund'?'refunded':'paid',wait=r.state==='refund'?'await_refund':'await_payment',old=S.status;
  if(done&&S.status!==fin&&S.status!=='closed')S.status=fin;else if(!done&&(S.status===fin||S.status==='closed'))S.status=wait;if(S.status!==old){log('status',{from:old,to:S.status,auto:1});dirty=true;return true}return false}
+// Older settlements whose transfer was already recorded (date + method + receipt) are marked complete once, when staff open the app.
+let trFixed=false;
+async function trBackfill(){if(trFixed||Store.role==='courier'||!Store.list.length)return;trFixed=true;
+ for(const s0 of Store.list){if(!LOCKED.includes(s0.status)||['refunded','paid','closed'].includes(s0.status)||trMissing(s0).length)continue;
+  let st;try{st=calc(merge(blank(),clone(s0))).state}catch(e){continue}if(st!=='refund'&&st!=='pay')continue;
+  const o=clone(s0),old=o.status;o.status=st==='refund'?'refunded':'paid';o.log=(o.log||[]).concat({at:Date.now(),by:Store.uid||'',a:'status',from:old,to:o.status,auto:1});o.updated=Date.now();
+  try{await Store.put(o)}catch(e){}}
+ if(view==='register')renderRegTable()}
 function statusOpts(){const r=calc(S);if(!LOCKED.includes(S.status))return null;const b=['approved','sent'];if(r.state!=='refund'&&r.state!=='pay')return b.concat(['closed']);const done=!trMissing(S).length;
  return done?[r.state==='refund'?'refunded':'paid','closed']:b.concat([r.state==='refund'?'await_refund':'await_payment'])}
 function step4(){const opts=statusOpts(),hasA=S.acc.some(hasAcc),hasD=S.damage.some(hasDmg),ph=String(S.info.phone||'').replace(/\D/g,'').replace(/^00/,'');const phone=/^01\d{9}$/.test(ph)?'2'+ph:ph;
@@ -1329,5 +1337,5 @@ function stackLabels(){document.querySelectorAll('table.stack').forEach(t=>{cons
 new MutationObserver(stackLabels).observe($('#view'),{childList:true,subtree:true});
 function navFocus(){const on=document.querySelector('.nav button.on'),n=document.querySelector('.nav');if(on&&n&&n.scrollWidth>n.clientWidth){n.scrollLeft+=on.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-on.offsetWidth)/2}}
 if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-Store.init().then(()=>{setTimeout(notifAuto,800);{let n=0;const iv=setInterval(()=>{if(++n>30||dirFilled){clearInterval(iv);return}dirBackfill()},2000)}{const n=document.querySelector('.nav');if(n)n.style.visibility=''}if(Store.role==='courier'){view='courier';lsDel('innvii_draft');render();return}const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
+Store.init().then(()=>{setTimeout(notifAuto,800);setTimeout(trBackfill,2500);{let n=0;const iv=setInterval(()=>{if(++n>30||dirFilled){clearInterval(iv);return}dirBackfill()},2000)}{const n=document.querySelector('.nav');if(n)n.style.visibility=''}if(Store.role==='courier'){view='courier';lsDel('innvii_draft');render();return}const d=lsGet('innvii_draft');if(d&&d.id){lsDel('innvii_draft')}else if(d&&d.info&&(d.info.renter||d.info.order)){S=merge(blank(),d);dirty=true;toast('تم استرجاع آخر تعديلات غير محفوظة')}render()});
 }
