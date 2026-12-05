@@ -638,7 +638,7 @@ function drawPreview(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;pv.innerH
 function scalePv(){const pv=$('#pv'),w=$('#pvw');if(!pv||!w)return;const s=pv.firstElementChild;if(!s)return;const avail=w.clientWidth-24;const k=Math.min(1,avail/794);s.style.transform=`scale(${k})`;s.style.transformOrigin=S.lang==='en'?'top left':'top right';pv.style.height=(s.offsetHeight*k)+'px';pv.style.direction=S.lang==='en'?'ltr':'rtl'}
 
 /* ---------- register ---------- */
-function renderRegister(){$('#view').innerHTML=`<div class="hl"><h1>سجل التسويات<small>${Store.mode==='firebase'?'قاعدة البيانات المشتركة للفريق':Store.mode==='cloud'?'محفوظة في قاعدة بيانات النظام':'محفوظة في هذا المتصفح فقط'}</small></h1><button class="btn y" data-act="new">تسوية جديدة</button></div>
+function renderRegister(){$('#view').innerHTML=`<div class="hl"><h1>سجل التسويات<small>${Store.mode==='firebase'?'قاعدة البيانات المشتركة للفريق':Store.mode==='cloud'?'محفوظة في قاعدة بيانات النظام':'محفوظة في هذا المتصفح فقط'}</small></h1><div class="bar" style="margin:0">${pushOn()?'':pushBtn()}<button class="btn y" data-act="new">تسوية جديدة</button></div></div>
  <div class="card"><div class="fs"><div class="f"><label for="q">بحث (اسم العميل / رقم الحجز)</label><input id="q" data-flt="1"></div>
  <div class="f"><label for="qs">الحالة</label><select id="qs" data-flt="1"><option value="">الكل</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div>
  <div class="f"><label for="qf">من تاريخ</label><input id="qf" type="date" data-flt="1"></div><div class="f"><label for="qt">إلى تاريخ</label><input id="qt" type="date" data-flt="1"></div></div></div>
